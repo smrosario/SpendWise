@@ -1,0 +1,257 @@
+import SwiftData
+import SwiftUI
+
+struct SettingsView: View {
+    @Environment(\.modelContext) private var context
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage(SettingsKey.reminderMinutes) private var reminderMinutes = SettingsKey.defaultReminderMinutes
+    @AppStorage(SettingsKey.showAmounts) private var showAmounts = true
+    @AppStorage(SettingsKey.appLock) private var lockEnabled = false
+    @State private var exportFile: BackupFile?
+    @State private var exporting = false
+    @State private var importing = false
+    @State private var pendingRestore: Backup?
+    @State private var confirmErase = false
+    @State private var message: String?
+
+    private var reminderTime: Binding<Date> {
+        Binding {
+            Calendar.current.date(bySettingHour: reminderMinutes / 60, minute: reminderMinutes % 60, second: 0, of: .now) ?? .now
+        } set: {
+            let parts = Calendar.current.dateComponents([.hour, .minute], from: $0)
+            reminderMinutes = (parts.hour ?? 9) * 60 + (parts.minute ?? 0)
+            Reminders.sync(context)
+        }
+    }
+
+    private var lockBinding: Binding<Bool> {
+        Binding { lockEnabled } set: { newValue in
+            Task {
+                if await AppLock.authenticate(reason: newValue ? "Turn on app lock" : "Turn off app lock") { lockEnabled = newValue }
+            }
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Budget") {
+                    NavigationLink("Categories") { CategoriesView() }
+                }
+                Section("Bill reminders") {
+                    DatePicker("Time of day", selection: reminderTime, displayedComponents: .hourAndMinute)
+                    Toggle("Show amounts", isOn: $showAmounts)
+                        .onChange(of: showAmounts) { Reminders.sync(context) }
+                }
+                Section {
+                    Toggle("Require Face ID", isOn: lockBinding)
+                } header: {
+                    Text("Privacy")
+                } footer: {
+                    Text("Your data is stored only on this iPhone. SpendWise has no account and never connects to the internet.")
+                }
+                Section {
+                    Button("Export Backup") { export() }
+                    Button("Restore from Backup") { importing = true }
+                    Button("Erase All Data", role: .destructive) { confirmErase = true }
+                } header: {
+                    Text("Your data")
+                } footer: {
+                    Text("Deleting the app deletes your data, so export a backup first. The backup file isn't encrypted.")
+                }
+            }
+            .navigationTitle("Settings")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .fileExporter(isPresented: $exporting, document: exportFile, contentType: .json, defaultFilename: backupName) { result in
+                if case .failure(let error) = result { message = error.localizedDescription }
+            }
+            .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { readBackup($0) }
+            .alert("Replace all data?", isPresented: Binding(get: { pendingRestore != nil }, set: { if !$0 { pendingRestore = nil } }), presenting: pendingRestore) { backup in
+                Button("Replace", role: .destructive) { restore(backup) }
+                Button("Cancel", role: .cancel) {}
+            } message: { backup in
+                Text("This backup has \(backup.transactions.count) transactions and \(backup.bills.count) bills. It replaces everything in the app now.")
+            }
+            .alert("Erase all data?", isPresented: $confirmErase) {
+                Button("Erase", role: .destructive, action: erase)
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("This deletes every transaction, bill, budget and category. It can't be undone.")
+            }
+            .alert(message ?? "", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) { Button("OK") {} }
+        }
+    }
+
+    private var backupName: String {
+        "SpendWise-Backup-" + Date.now.formatted(.iso8601.year().month().day())
+    }
+
+    private func export() {
+        do {
+            exportFile = BackupFile(data: try Backup(context).encoded())
+            exporting = true
+        } catch {
+            message = error.localizedDescription
+        }
+    }
+
+    private func readBackup(_ result: Result<URL, Error>) {
+        do {
+            let url = try result.get()
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            pendingRestore = try Backup(data: Data(contentsOf: url))
+        } catch {
+            message = error.localizedDescription
+        }
+    }
+
+    private func restore(_ backup: Backup) {
+        do {
+            try backup.restore(into: context)
+            Reminders.sync(context)
+            message = "Backup restored."
+        } catch {
+            message = error.localizedDescription
+        }
+    }
+
+    private func erase() {
+        do {
+            try context.deleteEverything()
+            try context.save()
+            try Seed.defaultsIfEmpty(context)
+            Reminders.sync(context)
+        } catch {
+            context.rollback()
+            message = error.localizedDescription
+        }
+    }
+}
+
+private struct CategoriesView: View {
+    @Environment(\.modelContext) private var context
+    @Query(sort: \SpendCategory.sortOrder) private var categories: [SpendCategory]
+    @State private var editing: SpendCategory?
+    @State private var adding = false
+    @State private var deleting: SpendCategory?
+
+    var body: some View {
+        List {
+            ForEach(categories) { category in
+                Button { editing = category } label: {
+                    HStack(spacing: 12) {
+                        CategoryIcon(category: category, size: 32)
+                        Text(category.name).foregroundStyle(Color.primary)
+                    }
+                }
+                .swipeActions {
+                    Button("Delete", systemImage: "trash") { deleting = category }.tint(.red)
+                }
+            }
+            .onMove { source, destination in
+                var ordered = categories
+                ordered.move(fromOffsets: source, toOffset: destination)
+                for (index, category) in ordered.enumerated() { category.sortOrder = index }
+                context.commit()
+            }
+        }
+        .navigationTitle("Categories")
+        .toolbar {
+            EditButton()
+            Button("Add category", systemImage: "plus") { adding = true }
+        }
+        .sheet(item: $editing) { CategoryEditor(existing: $0, nextOrder: 0) }
+        .sheet(isPresented: $adding) { CategoryEditor(existing: nil, nextOrder: (categories.map(\.sortOrder).max() ?? -1) + 1) }
+        .alert("Delete \(deleting?.name ?? "category")?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { category in
+            Button("Delete", role: .destructive) {
+                context.delete(category)
+                context.commit()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("Its budget is removed. Its transactions and bills stay and become uncategorized.")
+        }
+    }
+}
+
+private struct CategoryEditor: View {
+    let existing: SpendCategory?
+    let nextOrder: Int
+    @Environment(\.modelContext) private var context
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+    @State private var symbol = "tag.fill"
+    @State private var colorHex = "5F8FD9"
+
+    private static let symbols = [
+        "tag.fill", "cart.fill", "fork.knife", "cup.and.saucer.fill", "car.fill", "fuelpump.fill", "tram.fill", "airplane",
+        "bag.fill", "tshirt.fill", "gift.fill", "popcorn.fill", "gamecontroller.fill", "play.rectangle.fill", "music.note", "book.fill",
+        "heart.fill", "cross.case.fill", "dumbbell.fill", "pawprint.fill", "house.fill", "bolt.fill", "drop.fill", "wifi",
+        "phone.fill", "graduationcap.fill", "figure.and.child.holdinghands", "wrench.and.screwdriver.fill", "shield.fill", "creditcard.fill",
+        "banknote.fill", "ellipsis.circle.fill",
+    ]
+    private static let colors = ["5B9A6F", "4FA3A5", "5F8FD9", "6C6FD1", "8E7AD6", "D977A8", "D95F6A", "E39A5B", "D4B03F", "8A8F98"]
+
+    private var trimmed: String { name.trimmingCharacters(in: .whitespaces) }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                TextField("Name", text: $name)
+                Section("Color") {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 44))], spacing: 8) {
+                        ForEach(Array(Self.colors.enumerated()), id: \.element) { index, hex in
+                            Button { colorHex = hex } label: {
+                                Circle().fill(Color(hex: hex)).frame(width: 34, height: 34)
+                                    .overlay { if hex == colorHex { Image(systemName: "checkmark").font(.footnote.bold()).foregroundStyle(.white) } }
+                                    .frame(width: 44, height: 44)
+                            }
+                            .accessibilityLabel("Color \(index + 1)")
+                            .accessibilityAddTraits(hex == colorHex ? .isSelected : [])
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+                Section("Icon") {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 44))], spacing: 8) {
+                        ForEach(Self.symbols, id: \.self) { item in
+                            Button { symbol = item } label: {
+                                Image(systemName: item)
+                                    .frame(width: 44, height: 44)
+                                    .foregroundStyle(item == symbol ? .white : .primary)
+                                    .background(item == symbol ? Color(hex: colorHex) : .clear, in: .circle)
+                            }
+                            .accessibilityAddTraits(item == symbol ? .isSelected : [])
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .navigationTitle(existing == nil ? "New Category" : "Edit Category")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Save", action: save).disabled(trimmed.isEmpty) }
+            }
+        }
+        .onAppear {
+            guard let existing else { return }
+            name = existing.name
+            symbol = existing.symbol
+            colorHex = existing.colorHex
+        }
+    }
+
+    private func save() {
+        if let existing {
+            existing.name = trimmed
+            existing.symbol = symbol
+            existing.colorHex = colorHex
+        } else {
+            context.insert(SpendCategory(name: trimmed, symbol: symbol, colorHex: colorHex, sortOrder: nextOrder))
+        }
+        if context.commit() { dismiss() }
+    }
+}
