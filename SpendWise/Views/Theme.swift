@@ -9,7 +9,9 @@ extension Color {
     static let canvas = Color(.systemGroupedBackground)
     static let card = Color(.secondarySystemGroupedBackground)
     static let track = Color(.systemFill)
-    static let progress = Color(hex: "6F87E8")
+    static let gold = Color(hex: "F2C14E")
+    static let progress = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark
+        ? UIColor(red: 0.95, green: 0.76, blue: 0.31, alpha: 1) : UIColor(red: 0.80, green: 0.58, blue: 0.08, alpha: 1) })
     static let positive = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark
         ? UIColor(red: 0.45, green: 0.80, blue: 0.55, alpha: 1) : UIColor(red: 0.13, green: 0.45, blue: 0.25, alpha: 1) })
 }
@@ -17,7 +19,7 @@ extension Color {
 /// Horizontal only, so the fixed header and the scrolling area behind the first card join without a seam.
 struct BrandGradient: View {
     var body: some View {
-        LinearGradient(colors: [Color(hex: "7E3568"), Color(hex: "C23F4C")], startPoint: .leading, endPoint: .trailing)
+        LinearGradient(colors: [Color(hex: "0A0A0B"), Color(hex: "261C09")], startPoint: .leading, endPoint: .trailing)
     }
 }
 
@@ -48,7 +50,7 @@ struct Screen<Trailing: View, Header: View, Content: View>: View {
                 header
             }
             .foregroundStyle(gradientDepth == nil ? Color.primary : .white)
-            .tint(gradientDepth == nil ? Color.primary : .white)
+            .tint(gradientDepth == nil ? Color.accentColor : Color.gold)
             .background {
                 Group {
                     if gradientDepth == nil { Color.card } else { BrandGradient() }

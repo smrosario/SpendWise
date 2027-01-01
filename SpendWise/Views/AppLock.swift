@@ -76,13 +76,13 @@ private struct LockCover: View {
         ZStack {
             BrandGradient().ignoresSafeArea()
             VStack(spacing: 20) {
-                Image(systemName: "lock.fill").font(.system(size: 44)).accessibilityHidden(true)
+                Image(systemName: "lock.fill").font(.system(size: 44)).foregroundStyle(Color.gold).accessibilityHidden(true)
                 Text("SpendWise").font(.title.bold())
                 Button("Unlock") { lock.unlock() }
                     .buttonStyle(.bordered).controlSize(.large)
                     .disabled(lock.isAuthenticating)
             }
-            .foregroundStyle(.white).tint(.white)
+            .foregroundStyle(.white).tint(Color.gold)
         }
     }
 }

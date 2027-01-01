@@ -69,7 +69,7 @@ struct SpendingView: View {
                         .font(.subheadline.weight(.semibold))
                         .padding(.horizontal, 14).frame(minHeight: 36)
                         .foregroundStyle(kind == option ? .black : .white)
-                        .background(.white.opacity(kind == option ? 1 : 0.2), in: .capsule)
+                        .background(kind == option ? Color.gold : .white.opacity(0.14), in: .capsule)
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(kind == option ? .isSelected : [])
@@ -79,7 +79,7 @@ struct SpendingView: View {
 
     private func legend(_ text: String, opacity: Double) -> some View {
         HStack(spacing: 6) {
-            Circle().fill(.white.opacity(opacity)).frame(width: 7, height: 7)
+            Circle().fill(Color.gold.opacity(opacity)).frame(width: 7, height: 7)
             Text(text).font(.caption.weight(.medium))
         }
         .accessibilityHidden(true)
@@ -106,7 +106,7 @@ struct SpendingView: View {
 
         VStack(spacing: 16) {
             Toggle("Include bills", isOn: $includeBills)
-                .font(.subheadline).foregroundStyle(.secondary).tint(.green)
+                .font(.subheadline).foregroundStyle(.secondary).tint(.accentColor)
             if slices.isEmpty {
                 empty
             } else {
@@ -210,7 +210,7 @@ private struct PeriodBars: View {
                         .frame(width: 58, height: 80)
                         .overlay {
                             RoundedRectangle(cornerRadius: 8)
-                                .strokeBorder(.white.opacity(item.period == selected ? 1 : 0.3), lineWidth: item.period == selected ? 2 : 1)
+                                .strokeBorder(item.period == selected ? Color.gold : .white.opacity(0.22), lineWidth: item.period == selected ? 2 : 1)
                         }
                         .contentShape(.rect)
                     }
@@ -228,7 +228,7 @@ private struct PeriodBars: View {
 
     private func bar(_ amount: Decimal, peak: Decimal, opacity: Double) -> some View {
         UnevenRoundedRectangle(topLeadingRadius: 3, topTrailingRadius: 3)
-            .fill(.white.opacity(opacity))
+            .fill(Color.gold.opacity(opacity))
             .frame(width: 10, height: max(2, 46 * amount.fraction(of: peak)))
     }
 }
