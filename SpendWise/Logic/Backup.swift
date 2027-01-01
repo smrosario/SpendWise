@@ -12,6 +12,7 @@ struct Backup: Codable {
     struct RecurringBill: Codable {
         var id: UUID; var name: String; var amount: Decimal; var isEstimate: Bool; var frequency: String
         var anchorDate: Date; var remindDaysBefore: Int?; var skippedDates: [Date]; var categoryID: UUID?
+        var companyID: String?; var customIconSymbol: String?; var customIconColorHex: String?; var customLogoData: Data?
     }
     struct Budget: Codable { var id: UUID; var month: Date; var amount: Decimal; var isIncome: Bool; var categoryID: UUID? }
 
@@ -43,7 +44,8 @@ struct Backup: Codable {
         bills = try context.fetch(FetchDescriptor<Bill>()).map {
             RecurringBill(id: $0.id, name: $0.name, amount: $0.amount, isEstimate: $0.isEstimate, frequency: $0.frequencyRaw,
                           anchorDate: $0.anchorDate, remindDaysBefore: $0.remindDaysBefore, skippedDates: $0.skippedDates,
-                          categoryID: $0.category?.id)
+                          categoryID: $0.category?.id, companyID: $0.companyID, customIconSymbol: $0.customIconSymbol,
+                          customIconColorHex: $0.customIconColorHex, customLogoData: $0.customLogoData)
         }
         budgets = try context.fetch(FetchDescriptor<BudgetLine>()).map {
             Budget(id: $0.id, month: $0.month, amount: $0.amount, isIncome: $0.isIncome, categoryID: $0.category?.id)
@@ -79,7 +81,9 @@ struct Backup: Codable {
             for item in bills {
                 let bill = Bill(id: item.id, name: item.name, amount: item.amount, isEstimate: item.isEstimate,
                                 frequency: Frequency(rawValue: item.frequency) ?? .monthly, anchorDate: item.anchorDate,
-                                remindDaysBefore: item.remindDaysBefore, skippedDates: item.skippedDates)
+                                remindDaysBefore: item.remindDaysBefore, skippedDates: item.skippedDates,
+                                companyID: item.companyID, customIconSymbol: item.customIconSymbol,
+                                customIconColorHex: item.customIconColorHex, customLogoData: item.customLogoData)
                 context.insert(bill)
                 bill.category = item.categoryID.flatMap { categoryByID[$0] }
                 billByID[item.id] = bill

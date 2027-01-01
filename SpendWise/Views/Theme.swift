@@ -126,6 +126,39 @@ struct CategoryIcon: View {
     }
 }
 
+struct BillIcon: View {
+    let bill: Bill
+    var size: CGFloat = 40
+    var body: some View {
+        if let company = CompanyCatalog.company(for: bill.companyID) {
+            Image(company.assetName)
+                .resizable()
+                .scaledToFill()
+                .frame(width: size, height: size)
+                .clipShape(.circle)
+                .overlay { Circle().strokeBorder(.primary.opacity(0.08), lineWidth: 0.5) }
+                .accessibilityHidden(true)
+        } else if let data = bill.customLogoData, let uiImage = UIImage(data: data) {
+            Image(uiImage: uiImage)
+                .resizable()
+                .scaledToFill()
+                .frame(width: size, height: size)
+                .clipShape(.circle)
+                .overlay { Circle().strokeBorder(.primary.opacity(0.08), lineWidth: 0.5) }
+                .accessibilityHidden(true)
+        } else if let symbol = bill.customIconSymbol {
+            Image(systemName: symbol)
+                .font(.system(size: size * 0.42, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: size, height: size)
+                .background(Color(hex: bill.customIconColorHex ?? "D49B27"), in: .circle)
+                .accessibilityHidden(true)
+        } else {
+            CategoryIcon(category: bill.category, fallback: "doc.text.fill", size: size)
+        }
+    }
+}
+
 /// Two-option tab strip with an underline.
 struct UnderlineTabs<Value: Hashable>: View {
     let options: [(Value, String)]

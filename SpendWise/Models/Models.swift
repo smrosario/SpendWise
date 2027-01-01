@@ -65,6 +65,10 @@ final class Bill {
     /// Days of advance notice. Nil turns reminders off for this bill.
     var remindDaysBefore: Int?
     var skippedDates: [Date] = []
+    var companyID: String?
+    var customIconSymbol: String?
+    var customIconColorHex: String?
+    @Attribute(.externalStorage) var customLogoData: Data?
     var category: SpendCategory?
     @Relationship(deleteRule: .nullify, inverse: \Txn.bill) var payments: [Txn] = []
 
@@ -75,7 +79,9 @@ final class Bill {
 
     init(
         id: UUID = UUID(), name: String, amount: Decimal, isEstimate: Bool = false, frequency: Frequency,
-        anchorDate: Date, remindDaysBefore: Int? = 2, skippedDates: [Date] = [], category: SpendCategory? = nil
+        anchorDate: Date, remindDaysBefore: Int? = 2, skippedDates: [Date] = [], companyID: String? = nil,
+        customIconSymbol: String? = nil, customIconColorHex: String? = nil, customLogoData: Data? = nil,
+        category: SpendCategory? = nil
     ) {
         self.id = id
         self.name = name
@@ -85,6 +91,10 @@ final class Bill {
         self.anchorDate = anchorDate.calendarDay
         self.remindDaysBefore = remindDaysBefore
         self.skippedDates = skippedDates
+        self.companyID = companyID
+        self.customIconSymbol = customIconSymbol
+        self.customIconColorHex = customIconColorHex
+        self.customLogoData = customLogoData
         self.category = category
     }
 }

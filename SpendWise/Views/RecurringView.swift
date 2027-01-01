@@ -117,7 +117,7 @@ struct RecurringView: View {
         HStack(spacing: 4) {
             Button(action: action) {
                 HStack(spacing: 12) {
-                    CategoryIcon(category: bill.category, fallback: "doc.text.fill")
+                    BillIcon(bill: bill)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(bill.name).font(.body.weight(.medium)).lineLimit(1)
                         Text(subtitle).font(.subheadline).foregroundStyle(overdue ? Color.red : .secondary)

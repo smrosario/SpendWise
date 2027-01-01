@@ -55,13 +55,17 @@ enum Seed {
             }
         }
 
-        let bills: [(String, String, Decimal, Bool, Int)] = [
-            ("Electric", "Utilities", 59.03, true, 0), ("Rent", "Home", 1850, false, 6),
-            ("Dropbox", "Subscriptions", 12.98, false, 8), ("Phone", "Utilities", 45, false, 12), ("Gym", "Health", 39.99, false, 18),
+        let bills: [(String, String?, String, Decimal, Bool, Int)] = [
+            ("DTE", "dte", "Utilities", 59.03, true, 0),
+            ("Tesla", "tesla", "Transport", 499, false, 3),
+            ("AT&T", "att", "Utilities", 85, false, 6),
+            ("Spotify", "spotify", "Subscriptions", 11.99, false, 8),
+            ("Dropbox", "dropbox", "Subscriptions", 12.98, false, 12),
         ]
-        for (name, group, amount, estimate, offset) in bills {
+        for (name, companyID, group, amount, estimate, offset) in bills {
             let next = today.adding(.day, offset)
-            let bill = Bill(name: name, amount: amount, isEstimate: estimate, frequency: .monthly, anchorDate: next.adding(.month, -5))
+            let bill = Bill(name: name, amount: amount, isEstimate: estimate, frequency: .monthly,
+                            anchorDate: next.adding(.month, -5), companyID: companyID)
             context.insert(bill)
             bill.category = category(group)
             for occurrence in bill.unpaidOccurrences(through: today.adding(.day, -1)) {
