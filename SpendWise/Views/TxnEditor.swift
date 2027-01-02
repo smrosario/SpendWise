@@ -3,8 +3,14 @@ import SwiftUI
 
 struct TxnEditor: View {
     enum Mode: Identifiable {
-        case new, edit(Txn)
-        var id: String { if case .edit(let txn) = self { txn.id.uuidString } else { "new" } }
+        case new, newIn(SpendCategory, date: Date), edit(Txn)
+        var id: String {
+            switch self {
+            case .new: "new"
+            case .newIn(let category, _): "new-\(category.id.uuidString)"
+            case .edit(let txn): txn.id.uuidString
+            }
+        }
     }
 
     let mode: Mode
@@ -75,6 +81,10 @@ struct TxnEditor: View {
     private func load() {
         guard let existing else {
             titleFocused = true
+            if case .newIn(let preset, let day) = mode {
+                category = preset
+                date = day
+            }
             return
         }
         isIncome = existing.isIncome

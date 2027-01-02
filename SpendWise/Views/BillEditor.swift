@@ -55,7 +55,7 @@ struct BillEditor: View {
                         .accessibilityLabel("Name")
                     AmountField(label: "Amount", text: $amount)
                     Toggle("Amount varies", isOn: $isEstimate)
-                    CategoryPicker(selection: $category, categories: categories)
+                    CategoryPicker(selection: $category, categories: categories, allowsNone: false)
                 }
 
                 if selectedCompany == nil {
@@ -190,6 +190,7 @@ struct BillEditor: View {
     private func load() {
         guard let existing else {
             nameFocused = true
+            category = categories.first(where: \.isBills)
             return
         }
         selectedCompanyID = existing.companyID
@@ -198,7 +199,7 @@ struct BillEditor: View {
         isEstimate = existing.isEstimate
         frequency = existing.frequency
         nextDue = existing.nextUnpaid
-        category = existing.category
+        category = existing.category ?? categories.first(where: \.isBills)
         remind = existing.remindDaysBefore
         customIconSymbol = existing.customIconSymbol ?? "doc.text.fill"
         customIconColorHex = existing.customIconColorHex ?? "D49B27"

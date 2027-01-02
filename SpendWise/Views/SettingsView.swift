@@ -77,7 +77,7 @@ struct SettingsView: View {
                 Button("Erase", role: .destructive, action: erase)
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("This deletes every transaction, bill, budget and category. It can't be undone.")
+                Text("This deletes every transaction, bill and category, and your monthly income. It can't be undone.")
             }
             .alert(message ?? "", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) { Button("OK") {} }
         }
@@ -121,7 +121,8 @@ struct SettingsView: View {
         do {
             try context.deleteEverything()
             try context.save()
-            try Seed.defaultsIfEmpty(context)
+            try Seed.prepareCategories(context)
+            try context.save()
             Reminders.sync(context)
         } catch {
             context.rollback()
@@ -147,7 +148,9 @@ private struct CategoriesView: View {
                     }
                 }
                 .swipeActions {
-                    Button("Delete", systemImage: "trash") { deleting = category }.tint(.red)
+                    if !category.isBills {
+                        Button("Delete", systemImage: "trash") { deleting = category }.tint(.red)
+                    }
                 }
             }
             .onMove { source, destination in
@@ -171,7 +174,7 @@ private struct CategoriesView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: { _ in
-            Text("Its budget is removed. Its transactions and bills stay and become uncategorized.")
+            Text("Its transactions and bills stay and become uncategorized.")
         }
     }
 }
@@ -183,7 +186,8 @@ private struct CategoryEditor: View {
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
     @State private var symbol = "tag.fill"
-    @State private var colorHex = "5F8FD9"
+    @State private var colorHex = Self.colors[0]
+    @Query private var categories: [SpendCategory]
 
     private static let symbols = [
         "tag.fill", "cart.fill", "fork.knife", "cup.and.saucer.fill", "car.fill", "fuelpump.fill", "tram.fill", "airplane",
@@ -192,7 +196,7 @@ private struct CategoryEditor: View {
         "phone.fill", "graduationcap.fill", "figure.and.child.holdinghands", "wrench.and.screwdriver.fill", "shield.fill", "creditcard.fill",
         "banknote.fill", "ellipsis.circle.fill",
     ]
-    private static let colors = ["5B9A6F", "4FA3A5", "5F8FD9", "6C6FD1", "8E7AD6", "D977A8", "D95F6A", "E39A5B", "D4B03F", "8A8F98"]
+    private static let colors = ["3F7FE0", "F2A93B", "8E5FD6", "E65FA8", "E5533D", "35B5D9", "9A6B45", "2F4B8F", "B8326B", "5B6270"]
 
     private var trimmed: String { name.trimmingCharacters(in: .whitespaces) }
 
@@ -237,7 +241,10 @@ private struct CategoryEditor: View {
             }
         }
         .onAppear {
-            guard let existing else { return }
+            guard let existing else {
+                colorHex = Self.colors.first { hex in !categories.contains { $0.colorHex == hex } } ?? Self.colors[0]
+                return
+            }
             name = existing.name
             symbol = existing.symbol
             colorHex = existing.colorHex

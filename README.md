@@ -2,7 +2,7 @@
 
 A private spending tracker and bill reminder for iPhone. Built with SwiftUI and SwiftData, with no third-party code.
 
-- **Budget:** monthly category budgets, bills left to pay, and expected income.
+- **Budget:** monthly income, and how much of it each spend category has used.
 - **Spending:** income and spending by week, month, quarter or year, with a category breakdown.
 - **Recurring:** upcoming bills on a calendar, with reminders before and on the due date.
 

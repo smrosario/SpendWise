@@ -100,6 +100,7 @@ struct Backup: Codable {
                 context.insert(line)
                 line.category = item.categoryID.flatMap { categoryByID[$0] }
             }
+            try Seed.prepareCategories(context)
             try context.save()
         } catch {
             context.rollback()

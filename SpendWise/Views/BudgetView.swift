@@ -8,65 +8,52 @@ struct BudgetView: View {
     @Query private var bills: [Bill]
     @Query private var lines: [BudgetLine]
     @State private var monthOffset = 0
-    @State private var editing: BudgetTarget?
+    @State private var editingIncome = false
+    @State private var editor: TxnEditor.Mode?
 
     private var month: Date { today.monthStart.adding(.month, monthOffset) }
 
     var body: some View {
-        let summary = MonthSummary(month: month, today: today, categories: categories, txns: txns, bills: bills, lines: lines)
+        let summary = MonthSummary(month: month, categories: categories, txns: txns, bills: bills, lines: lines)
         Screen(title: "Budget") {
-            Button("Add budget", systemImage: "plus.circle") { editing = .new }
+            Button("Add transaction", systemImage: "plus.circle") { editor = .new }
         } header: {
             monthPicker
         } content: {
-            spendingCard(summary)
-            HStack(alignment: .top, spacing: 14) {
-                Button { Navigation.shared.tab = .recurring } label: {
-                    smallCard("Bills & Utilities", icon: "doc.text", headline: "\(summary.billsUnpaid.wholeMoney) left to pay",
-                              detail: "\(summary.billsPaid.wholeMoney) paid", value: summary.billsPaid.fraction(of: summary.billsTotal))
-                }
-                Button { editing = .income } label: {
-                    smallCard("Earnings", icon: "dollarsign.circle", headline: earningsHeadline(summary),
-                              detail: "\(summary.earned.wholeMoney) earned", value: summary.earned.fraction(of: summary.expectedIncome))
-                }
-                .accessibilityHint("Sets your expected monthly income")
-            }
-            .buttonStyle(.plain)
-            if summary.expectedIncome > 0 { unassignedRow(summary) }
+            Button { editingIncome = true } label: { IncomeCard(summary: summary) }
+                .buttonStyle(.plain)
+                .accessibilityHint("Changes your monthly income")
 
-            HStack {
-                SectionLabel(text: "Category budgets")
-                Spacer()
-                Button("Add Budget") { editing = .new }.font(.subheadline.weight(.semibold))
-            }
-            if summary.categories.isEmpty {
-                ContentUnavailableView {
-                    Label("No budgets yet", systemImage: "chart.pie")
-                } description: {
-                    Text("Set a monthly amount for groceries, dining or anything else you want to watch.")
-                } actions: {
-                    Button("Add Budget") { editing = .new }.buttonStyle(.borderedProminent)
-                }
-                .card()
-            }
-            ForEach(summary.categories) { item in
-                Button { editing = .category(item.category) } label: { CategoryBudgetRow(item: item) }.buttonStyle(.plain)
-            }
-            if summary.unbudgetedSpent > 0 {
-                HStack(spacing: 12) {
-                    CategoryIcon(category: nil, fallback: "infinity")
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Everything Else").font(.body.weight(.medium))
-                        Text("Spending without a budget").font(.subheadline).foregroundStyle(.secondary)
+            SectionLabel(text: "Spend categories")
+            ForEach(Array(stride(from: 0, to: summary.categories.count, by: 2)), id: \.self) { index in
+                HStack(spacing: 14) {
+                    ForEach(summary.categories[index..<min(index + 2, summary.categories.count)]) { item in
+                        Button { open(item) } label: { CategoryBox(item: item, summary: summary) }
+                            .buttonStyle(.plain)
+                            .accessibilityHint(hint(for: item))
                     }
-                    Spacer()
-                    Text(summary.unbudgetedSpent.money).font(.body.weight(.semibold))
                 }
-                .card()
-                .accessibilityElement(children: .combine)
             }
         }
-        .sheet(item: $editing) { BudgetEditor(target: $0, month: month) }
+        .sheet(isPresented: $editingIncome) { IncomeEditor(month: month) }
+        .sheet(item: $editor) { TxnEditor(mode: $0) }
+    }
+
+    private func open(_ item: CategorySpend) {
+        if let category = item.category {
+            if category.isBills {
+                Navigation.shared.tab = .recurring
+            } else {
+                editor = .newIn(category, date: monthOffset == 0 ? today : month)
+            }
+        } else {
+            Navigation.shared.tab = .spending
+        }
+    }
+
+    private func hint(for item: CategorySpend) -> String {
+        guard let category = item.category else { return "Shows your transactions" }
+        return category.isBills ? "Shows your bills" : "Adds spending to \(category.name)"
     }
 
     private var monthPicker: some View {
@@ -88,173 +75,125 @@ struct BudgetView: View {
         }
         .padding(.horizontal, 16).padding(.bottom, 14)
     }
-
-    private func spendingCard(_ summary: MonthSummary) -> some View {
-        let over = summary.spendingLeft < 0
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Image(systemName: "wallet.bifold").font(.title3).accessibilityHidden(true)
-                Spacer()
-                if let perDay = summary.perDay, let days = summary.daysLeft {
-                    Text("\(perDay.wholeMoney)/day for \(days)d")
-                        .font(.subheadline.weight(.semibold)).foregroundStyle(Color.positive)
-                        .padding(.horizontal, 12).padding(.vertical, 6)
-                        .background(Color.positive.opacity(0.12), in: .capsule)
-                }
-            }
-            Text("Spending").font(.subheadline).foregroundStyle(.secondary)
-            Text(summary.spendingBudget == 0 ? "No budget set" : over ? "\((-summary.spendingLeft).wholeMoney) over budget" : "\(summary.spendingLeft.wholeMoney) left to spend")
-                .font(.title3.weight(.semibold))
-                .foregroundStyle(over && summary.spendingBudget > 0 ? Color.red : .primary)
-            ProgressBar(value: summary.spent.fraction(of: summary.spendingBudget), color: over ? .red : .progress)
-            HStack {
-                Text("\(summary.spent.wholeMoney) spent")
-                Spacer()
-                Text("\(summary.spendingBudget.wholeMoney) budgeted").foregroundStyle(.secondary)
-            }
-            .font(.footnote)
-        }
-        .card()
-        .accessibilityElement(children: .combine)
-    }
-
-    private func earningsHeadline(_ summary: MonthSummary) -> String {
-        if summary.expectedIncome == 0 { return "Set expected income" }
-        let left = summary.expectedIncome - summary.earned
-        return left > 0 ? "\(left.wholeMoney) to earn" : "All earned"
-    }
-
-    private func smallCard(_ title: String, icon: String, headline: String, detail: String, value: Double) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Image(systemName: icon).font(.title3).accessibilityHidden(true)
-            Text(title).font(.footnote).foregroundStyle(.secondary)
-            Text(headline).font(.subheadline.weight(.semibold)).lineLimit(2, reservesSpace: true)
-            ProgressBar(value: value)
-            Text(detail).font(.footnote)
-        }
-        .card(padding: 14)
-        .accessibilityElement(children: .combine)
-    }
-
-    private func unassignedRow(_ summary: MonthSummary) -> some View {
-        let short = summary.unassigned < 0
-        return HStack {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(short ? "Over-planned" : "Left to assign").font(.subheadline.weight(.semibold))
-                Text("Expected income minus bills and budgets").font(.footnote).foregroundStyle(.secondary)
-            }
-            Spacer()
-            Text((short ? -summary.unassigned : summary.unassigned).wholeMoney)
-                .font(.body.weight(.semibold)).foregroundStyle(short ? Color.red : .positive)
-        }
-        .card()
-        .accessibilityElement(children: .combine)
-    }
 }
 
-private struct CategoryBudgetRow: View {
-    let item: CategoryBudget
+private struct IncomeCard: View {
+    let summary: MonthSummary
+
     var body: some View {
-        let over = item.left < 0
-        HStack(spacing: 12) {
-            ZStack {
-                Circle().stroke(Color.track, lineWidth: 4)
-                Circle().trim(from: 0, to: item.spent.fraction(of: item.budget))
-                    .stroke(over ? Color.red : Color(hex: item.category.colorHex), style: .init(lineWidth: 4, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                Image(systemName: item.category.symbol).font(.footnote).foregroundStyle(Color(hex: item.category.colorHex))
+        let over = summary.left < 0
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text("Total monthly income").font(.subheadline).foregroundStyle(.secondary)
+                Spacer()
+                Image(systemName: "pencil").foregroundStyle(.secondary).accessibilityHidden(true)
             }
-            .frame(width: 42, height: 42)
-            .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(item.category.name).font(.body.weight(.medium))
-                Text(over ? "\((-item.left).money) over" : "\(item.left.money) left to spend")
-                    .font(.subheadline).foregroundStyle(over ? Color.red : .secondary)
+            Text(summary.income.money)
+                .font(.system(.largeTitle, design: .rounded, weight: .bold))
+                .lineLimit(1).minimumScaleFactor(0.6)
+            bar
+            HStack {
+                Text("\(summary.spent.money) spent")
+                Spacer()
+                Text(over ? "\((-summary.left).money) over" : "\(summary.left.money) left")
+                    .fontWeight(.semibold)
+                    .foregroundStyle(over ? Color.red : .positive)
             }
-            Spacer()
-            Text(item.budget.money).font(.body.weight(.semibold))
-            Image(systemName: "chevron.right").font(.footnote).foregroundStyle(.tertiary).accessibilityHidden(true)
+            .font(.subheadline)
         }
-        .card()
+        .card(padding: 20)
+        .contentShape(.rect)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var bar: some View {
+        GeometryReader { geo in
+            let widths = IncomeBar.widths(spent: summary.categories.map(\.spent), income: summary.income, total: geo.size.width)
+            HStack(spacing: 0) {
+                ForEach(Array(summary.categories.enumerated()), id: \.element.id) { index, item in
+                    Rectangle().fill(item.color).frame(width: widths[index])
+                }
+                Spacer(minLength: 0)
+            }
+            .background(Color.remaining)
+            .animation(.snappy, value: widths)
+        }
+        .frame(height: 24)
+        .clipShape(.capsule)
+        .accessibilityHidden(true)
+    }
+}
+
+private struct CategoryBox: View {
+    let item: CategorySpend
+    let summary: MonthSummary
+
+    private var detail: String {
+        if item.category?.isBills == true, summary.billsUnpaid > 0 { return "\(summary.billsUnpaid.money) still due" }
+        let share = NSDecimalNumber(decimal: item.spent / summary.income).doubleValue
+        if share > 0, share < 0.01 { return "Under \(0.01.formatted(.percent)) of income" }
+        return share.formatted(.percent.precision(.fractionLength(0))) + " of income"
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Image(systemName: item.category?.symbol ?? "questionmark")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 38, height: 38)
+                .background(item.color, in: .circle)
+                .accessibilityHidden(true)
+            Text(item.category?.name ?? "Uncategorized").font(.subheadline.weight(.medium)).lineLimit(1).padding(.top, 4)
+            Text(item.spent.money).font(.title3.weight(.bold)).lineLimit(1).minimumScaleFactor(0.7)
+            Text(detail).font(.footnote).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(item.color.opacity(0.16), in: .rect(cornerRadius: 20))
+        .background(Color.card, in: .rect(cornerRadius: 20))
+        .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(item.color.opacity(0.45)) }
+        .contentShape(.rect)
         .accessibilityElement(children: .combine)
     }
 }
 
-enum BudgetTarget: Identifiable {
-    case new, income, category(SpendCategory)
-    var id: String {
-        switch self {
-        case .new: "new"
-        case .income: "income"
-        case .category(let category): category.id.uuidString
-        }
-    }
+private extension CategorySpend {
+    var color: Color { Color(hex: category?.colorHex ?? "8A8F98") }
 }
 
-private struct BudgetEditor: View {
-    let target: BudgetTarget
+private struct IncomeEditor: View {
     let month: Date
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
-    @Query(sort: \SpendCategory.sortOrder) private var categories: [SpendCategory]
     @Query private var lines: [BudgetLine]
-    @State private var category: SpendCategory?
     @State private var amount = ""
 
-    private var isIncome: Bool { if case .income = target { true } else { false } }
-    private var isNew: Bool { if case .new = target { true } else { false } }
-    private var parsed: Decimal? {
-        guard let value = Decimal(typed: amount), value > 0, isIncome || category != nil else { return nil }
-        return value
-    }
+    private var parsed: Decimal? { Decimal(typed: amount).flatMap { $0 > 0 ? $0 : nil } }
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    if isNew {
-                        Picker("Category", selection: $category) {
-                            Text("Choose").tag(SpendCategory?.none)
-                            ForEach(categories.filter { lines.budget(for: $0, in: month) == 0 }) {
-                                Label($0.name, systemImage: $0.symbol).tag(Optional($0))
-                            }
-                        }
-                    }
-                    AmountField(label: isIncome ? "Expected per month" : "Monthly budget", text: $amount)
+                    AmountField(label: "Income per month", text: $amount)
                 } footer: {
                     Text("Applies to \(month.formatted(.dateTime.month(.wide).year())) and every month after it. Earlier months don't change.")
                 }
-                if !isNew, current > 0 {
-                    Button(isIncome ? "Remove Expected Income" : "Remove Budget", role: .destructive) { save(0) }
-                }
             }
-            .navigationTitle(isIncome ? "Expected Income" : category?.name ?? "New Budget")
+            .navigationTitle("Monthly Income")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { if let parsed { save(parsed) } }.disabled(parsed == nil)
-                }
+                ToolbarItem(placement: .confirmationAction) { Button("Save", action: save).disabled(parsed == nil) }
             }
         }
         .presentationDetents([.medium, .large])
-        .onAppear {
-            if case .category(let existing) = target { category = existing }
-            amount = current.editable
-        }
+        .onAppear { amount = lines.income(in: month).editable }
     }
 
-    private var current: Decimal {
-        switch target {
-        case .new: 0
-        case .income: lines.expectedIncome(in: month)
-        case .category(let category): lines.budget(for: category, in: month)
-        }
-    }
-
-    private func save(_ value: Decimal) {
+    private func save() {
+        guard let parsed else { return }
         do {
-            try context.setBudget(value, for: isIncome ? nil : category, from: month)
+            try context.setIncome(parsed, from: month)
             if context.commit() { dismiss() }
         } catch {
             context.rollback()

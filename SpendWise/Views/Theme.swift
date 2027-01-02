@@ -10,8 +10,8 @@ extension Color {
     static let card = Color(.secondarySystemGroupedBackground)
     static let track = Color(.systemFill)
     static let gold = Color(hex: "F2C14E")
-    static let progress = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark
-        ? UIColor(red: 0.95, green: 0.76, blue: 0.31, alpha: 1) : UIColor(red: 0.80, green: 0.58, blue: 0.08, alpha: 1) })
+    /// Income not yet spent.
+    static let remaining = Color(hex: "3DAA5E")
     static let positive = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark
         ? UIColor(red: 0.45, green: 0.80, blue: 0.55, alpha: 1) : UIColor(red: 0.13, green: 0.45, blue: 0.25, alpha: 1) })
 }
@@ -94,21 +94,6 @@ struct SectionLabel: View {
             .foregroundStyle(.secondary)
             .padding(.horizontal, 6).padding(.top, 6)
             .accessibilityAddTraits(.isHeader)
-    }
-}
-
-struct ProgressBar: View {
-    let value: Double
-    var color: Color = .progress
-    var body: some View {
-        GeometryReader { geo in
-            ZStack(alignment: .leading) {
-                Capsule().fill(Color.track)
-                Capsule().fill(color).frame(width: geo.size.width * value)
-            }
-        }
-        .frame(height: 6)
-        .accessibilityHidden(true)
     }
 }
 
@@ -207,9 +192,10 @@ struct AmountField: View {
 struct CategoryPicker: View {
     @Binding var selection: SpendCategory?
     let categories: [SpendCategory]
+    var allowsNone = true
     var body: some View {
         Picker("Category", selection: $selection) {
-            Text("None").tag(SpendCategory?.none)
+            if allowsNone || selection == nil { Text("None").tag(SpendCategory?.none) }
             ForEach(categories) { Label($0.name, systemImage: $0.symbol).tag(Optional($0)) }
         }
     }

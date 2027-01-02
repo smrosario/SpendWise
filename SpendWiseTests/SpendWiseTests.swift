@@ -31,9 +31,9 @@ struct SpendWiseTests {
         payment.bill = bill
     }
 
-    private func summary(_ month: Date, today: Date) throws -> MonthSummary {
+    private func summary(_ month: Date) throws -> MonthSummary {
         MonthSummary(
-            month: month, today: today,
+            month: month,
             categories: try context.fetch(FetchDescriptor<SpendCategory>()), txns: try context.fetch(FetchDescriptor<Txn>()),
             bills: try context.fetch(FetchDescriptor<Bill>()), lines: try context.fetch(FetchDescriptor<BudgetLine>())
         )
@@ -76,11 +76,14 @@ struct SpendWiseTests {
         #expect(bill.unpaidOccurrences(through: day(2027, 3, 31)).map(\.dueDate) == [day(2027, 2, 20), day(2027, 3, 20)])
     }
 
-    @Test func monthSummarySeparatesBillsFromSpending() throws {
-        let food = SpendCategory(name: "Food", symbol: "cart", colorHex: "000000", sortOrder: 0)
-        context.insert(food)
-        try context.setBudget(300, for: food, from: day(2027, 9, 1))
-        try context.setBudget(4000, for: nil, from: day(2027, 9, 1))
+    private func addCategory(_ name: String, color: String = "000000", id: UUID = UUID(), order: Int = 0) -> SpendCategory {
+        let category = SpendCategory(id: id, name: name, symbol: "tag", colorHex: color, sortOrder: order)
+        context.insert(category)
+        return category
+    }
+
+    @Test func monthSummaryTracksSpendingAgainstIncome() throws {
+        let bills = addCategory("Bills", id: SpendCategory.billsID), food = addCategory("Food")
         context.insert(Txn(title: "Groceries", amount: 120.50, date: day(2027, 9, 3), category: food))
         context.insert(Txn(title: "Gift", amount: 40, date: day(2027, 9, 4)))
         context.insert(Txn(title: "Last month", amount: 99, date: day(2027, 8, 31), category: food))
@@ -89,38 +92,61 @@ struct SpendWiseTests {
         pay(addBill(due: day(2027, 9, 1)), due: day(2027, 9, 1), on: day(2027, 8, 30))
         _ = addBill("Power", amount: 60, due: day(2027, 9, 20))
 
-        let result = try summary(day(2027, 9, 1), today: day(2027, 9, 18))
-        #expect(result.spent == 160.50)
-        #expect(result.spendingLeft == 139.50)
-        #expect(result.unbudgetedSpent == 40)
-        #expect(result.billsPaid == 1000)
+        let result = try summary(day(2027, 9, 1))
+        #expect(result.income == 5000)
+        #expect(result.categories.first { $0.category === bills }?.spent == 1000)
+        #expect(result.categories.first { $0.category === food }?.spent == 120.50)
+        #expect(result.categories.last?.category == nil && result.categories.last?.spent == 40)
+        #expect(result.left == 3839.50)
         #expect(result.billsUnpaid == 60)
-        #expect(result.earned == 2000)
-        #expect(result.unassigned == 2640)
-        #expect(result.daysLeft == 13)
-        #expect(try summary(day(2027, 8, 1), today: day(2027, 9, 18)).perDay == nil)
+    }
+
+    @Test func incomeBarShowsSliversAndNeverOverflows() {
+        #expect(IncomeBar.widths(spent: [0, 0], income: 5000, total: 300) == [0, 0])
+        #expect(IncomeBar.widths(spent: [2500, 5], income: 5000, total: 300) == [150, 4])
+        #expect(IncomeBar.widths(spent: [6000, 2000], income: 5000, total: 300) == [225, 75])
+        #expect(IncomeBar.widths(spent: [4999, 1], income: 5000, total: 300).reduce(0, +) <= 300.001)
+    }
+
+    @Test func olderCategoriesUpgradeWithoutLosingSpending() throws {
+        let dining = addCategory("Dining", color: "E39A5B"), transport = addCategory("Transport", color: "5F8FD9", order: 1), custom = addCategory("Pets", order: 2)
+        let utilities = addCategory("Utilities")
+        _ = addCategory("Health")
+        context.insert(Txn(title: "Gas", amount: 30, date: day(2027, 9, 3), category: transport))
+        context.insert(Txn(title: "Lunch", amount: 12, date: day(2027, 9, 3), category: dining))
+        let power = addBill("Power", due: day(2027, 9, 1))
+        power.category = utilities
+        try context.save()
+
+        try Seed.prepareCategories(context)
+        try context.save()
+        let after = try context.fetch(FetchDescriptor<SpendCategory>(sortBy: [SortDescriptor(\.sortOrder)]))
+        #expect(after.map(\.name) == ["Bills", "Groceries", "Home", "Entertainment", "Restaurants", "Transport", "Pets"])
+        #expect(after[4] === dining && dining.colorHex == "E5533D" && dining.transactions.count == 1)
+        #expect(power.category?.isBills == true)
+        #expect(Set(after.prefix(6).map(\.colorHex)).count == 6 && transport.colorHex != "5F8FD9")
+        #expect(transport.transactions.count == 1 && after.contains { $0 === custom })
+
+        try Seed.prepareCategories(context)
+        #expect(try context.fetchCount(FetchDescriptor<SpendCategory>()) == 7)
     }
 
     @Test func paymentsStillCountAsBillsAfterTheBillIsDeleted() throws {
+        _ = addCategory("Bills", id: SpendCategory.billsID)
         let bill = addBill(due: day(2027, 9, 1))
         pay(bill, due: day(2027, 9, 1))
         try context.save()
         context.delete(bill)
         try context.save()
-        let result = try summary(day(2027, 9, 1), today: day(2027, 9, 2))
-        #expect(result.billsPaid == 1000)
-        #expect(result.spent == 0)
+        #expect(try summary(day(2027, 9, 1)).categories.map(\.spent) == [1000])
     }
 
-    @Test func budgetChangesApplyForwardOnly() throws {
-        let food = SpendCategory(name: "Food", symbol: "cart", colorHex: "000000", sortOrder: 0)
-        context.insert(food)
-        try context.setBudget(300, for: food, from: day(2027, 1, 1))
-        try context.setBudget(500, for: food, from: day(2027, 6, 1))
-        try context.setBudget(400, for: food, from: day(2027, 3, 1))
+    @Test func incomeChangesApplyForwardOnly() throws {
+        try context.setIncome(3000, from: day(2027, 2, 1))
+        try context.setIncome(6000, from: day(2027, 6, 1))
+        try context.setIncome(4000, from: day(2027, 3, 1))
         let lines = try context.fetch(FetchDescriptor<BudgetLine>())
-        #expect([1, 2, 3, 6, 9].map { lines.budget(for: food, in: day(2027, $0, 1)) } == [300, 300, 400, 400, 400])
-        #expect(lines.budget(for: food, in: day(2026, 12, 1)) == 0)
+        #expect([1, 2, 3, 6, 9].map { lines.income(in: day(2027, $0, 1)) } == [5000, 3000, 4000, 4000, 4000])
     }
 
     @Test func remindersCoverLeadAndDueDayForUnpaidBillsOnly() {
@@ -153,6 +179,8 @@ struct SpendWiseTests {
 
     @Test func backupRoundTripKeepsEverything() throws {
         try Seed.demo(context)
+        try context.setIncome(4200, from: day(2027, 1, 1))
+        try context.save()
         let before = try Backup(context).encoded()
         let counts = try (context.fetchCount(FetchDescriptor<Txn>()), context.fetchCount(FetchDescriptor<Bill>()))
         let parsed = try Backup(data: before)
@@ -163,7 +191,7 @@ struct SpendWiseTests {
         #expect(after.transactions.total == parsed.transactions.total)
         #expect(after.transactions.filter { $0.billID != nil }.count == parsed.transactions.filter { $0.billID != nil }.count)
         #expect(after.transactions.filter { $0.categoryID != nil }.count == parsed.transactions.filter { $0.categoryID != nil }.count)
-        #expect(after.budgets.filter { $0.categoryID != nil }.count == parsed.budgets.filter { $0.categoryID != nil }.count)
+        #expect(after.budgets.map(\.amount) == [4200])
         #expect(after.bills.contains { $0.amount == Decimal(string: "59.03") })
     }
 

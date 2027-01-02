@@ -2,46 +2,83 @@ import Foundation
 import SwiftData
 
 enum Seed {
+    /// None of these are green, because green means unspent income on the Budget tab.
     static let categories: [(name: String, symbol: String, color: String)] = [
-        ("Groceries", "cart.fill", "5B9A6F"),
-        ("Dining", "fork.knife", "E39A5B"),
-        ("Transport", "car.fill", "5F8FD9"),
-        ("Shopping", "bag.fill", "D977A8"),
-        ("Entertainment", "popcorn.fill", "8E7AD6"),
-        ("Health", "heart.fill", "D95F6A"),
-        ("Home", "house.fill", "4FA3A5"),
-        ("Utilities", "bolt.fill", "D4B03F"),
-        ("Subscriptions", "play.rectangle.fill", "6C6FD1"),
-        ("Other", "ellipsis.circle.fill", "8A8F98"),
+        ("Bills", "doc.text.fill", "3F7FE0"),
+        ("Groceries", "cart.fill", "F2A93B"),
+        ("Home", "house.fill", "8E5FD6"),
+        ("Entertainment", "popcorn.fill", "E65FA8"),
+        ("Restaurants", "fork.knife", "E5533D"),
     ]
 
-    static func defaultsIfEmpty(_ context: ModelContext) throws {
-        guard try context.fetchCount(FetchDescriptor<SpendCategory>()) == 0 else { return }
-        for (index, item) in categories.enumerated() {
-            context.insert(SpendCategory(name: item.name, symbol: item.symbol, colorHex: item.color, sortOrder: index))
+    /// Defaults from before the Bills category existed.
+    private static let oldDefaults = [
+        "Groceries": "5B9A6F", "Dining": "E39A5B", "Transport": "5F8FD9", "Shopping": "D977A8", "Entertainment": "8E7AD6",
+        "Health": "D95F6A", "Home": "4FA3A5", "Utilities": "D4B03F", "Subscriptions": "6C6FD1", "Other": "8A8F98",
+    ]
+
+    /// Older categories that are kept get a color unlike the five defaults, so their bar segments stand apart.
+    private static let keptColors = [
+        "Transport": "2AA7B8", "Shopping": "9A6A45", "Health": "8C2F45", "Utilities": "C7BE2E", "Subscriptions": "2F3E75",
+    ]
+
+    /// Creates the default categories, or upgrades older data to them. Does nothing once the Bills category exists.
+    /// Older categories that are still in use are kept. The caller saves.
+    static func prepareCategories(_ context: ModelContext) throws {
+        let existing = try context.fetch(FetchDescriptor<SpendCategory>(sortBy: [SortDescriptor(\.sortOrder)]))
+        guard !existing.contains(where: \.isBills) else { return }
+
+        if let dining = existing.first(where: { $0.name == "Dining" }), !existing.contains(where: { $0.name == "Restaurants" }) {
+            dining.name = "Restaurants"
+            if dining.colorHex == oldDefaults["Dining"] { dining.colorHex = categories[4].color }
         }
-        try context.save()
+        var ordered: [SpendCategory] = []
+        for item in categories {
+            if let match = existing.first(where: { $0.name == item.name }) {
+                if match.colorHex == oldDefaults[item.name] { match.colorHex = item.color }
+                ordered.append(match)
+            } else {
+                let category = SpendCategory(name: item.name, symbol: item.symbol, colorHex: item.color, sortOrder: 0)
+                context.insert(category)
+                ordered.append(category)
+            }
+        }
+        let bills = ordered[0]
+        bills.id = SpendCategory.billsID
+
+        let retired = existing.filter { old in oldDefaults[old.name] != nil && !ordered.contains { $0 === old } }
+        for bill in try context.fetch(FetchDescriptor<Bill>()) where bill.category == nil || retired.contains(where: { $0 === bill.category }) {
+            bill.category = bills
+        }
+        let txns = try context.fetch(FetchDescriptor<Txn>())
+        for txn in txns where txn.isBillPayment && (txn.category == nil || retired.contains { $0 === txn.category }) {
+            txn.category = bills
+        }
+        for category in existing where !ordered.contains(where: { $0 === category }) {
+            let inUse = !category.budgetLines.isEmpty || txns.contains { $0.category === category }
+            if inUse || !retired.contains(where: { $0 === category }) {
+                if let color = keptColors[category.name], category.colorHex == oldDefaults[category.name] { category.colorHex = color }
+                ordered.append(category)
+            } else {
+                context.delete(category)
+            }
+        }
+        for (index, category) in ordered.enumerated() { category.sortOrder = index }
     }
 
     #if DEBUG
     /// Invented data for previews and UI checks. Loaded only with the `-demoData` launch argument, into an in-memory store.
     static func demo(_ context: ModelContext) throws {
-        try defaultsIfEmpty(context)
+        try prepareCategories(context)
         let all = try context.fetch(FetchDescriptor<SpendCategory>())
         func category(_ name: String) -> SpendCategory? { all.first { $0.name == name } }
         let today = Date.now.calendarDay
-        let firstMonth = today.monthStart.adding(.month, -5)
-
-        for (name, amount) in [("Groceries", 520), ("Dining", 260), ("Transport", 180), ("Shopping", 200), ("Entertainment", 120)] {
-            try context.setBudget(Decimal(amount), for: category(name), from: firstMonth)
-        }
-        try context.setBudget(4800, for: nil, from: firstMonth)
 
         let purchases: [(String, String, Decimal, Int)] = [
-            ("Trader Joe's", "Groceries", 84.12, 0), ("Blue Bottle", "Dining", 7.5, 0), ("Shell", "Transport", 46.3, 3),
-            ("Costco", "Groceries", 162.48, 6), ("Thai Basil", "Dining", 38.9, 8), ("Target", "Shopping", 71.25, 11),
-            ("AMC", "Entertainment", 32, 14), ("Safeway", "Groceries", 93.07, 17), ("Pharmacy", "Health", 24.6, 19),
-            ("Ramen House", "Dining", 41.2, 22),
+            ("Trader Joe's", "Groceries", 84.12, 0), ("Blue Bottle", "Restaurants", 7.5, 0), ("IKEA", "Home", 246.3, 3),
+            ("Costco", "Groceries", 262.48, 6), ("Thai Basil", "Restaurants", 68.9, 8), ("Home Depot", "Home", 171.25, 11),
+            ("AMC", "Entertainment", 132, 14), ("Safeway", "Groceries", 93.07, 17), ("Concert", "Entertainment", 124.6, 19),
+            ("Ramen House", "Restaurants", 141.2, 22),
         ]
         for back in 0...5 {
             let month = today.monthStart.adding(.month, -back)
@@ -55,19 +92,19 @@ enum Seed {
             }
         }
 
-        let bills: [(String, String?, String, Decimal, Bool, Int)] = [
-            ("DTE", "dte", "Utilities", 59.03, true, 0),
-            ("Tesla", "tesla", "Transport", 499, false, 3),
-            ("AT&T", "att", "Utilities", 85, false, 6),
-            ("Spotify", "spotify", "Subscriptions", 11.99, false, 8),
-            ("Dropbox", "dropbox", "Subscriptions", 12.98, false, 12),
+        let bills: [(String, String?, Decimal, Bool, Int)] = [
+            ("DTE", "dte", 59.03, true, 0),
+            ("Tesla", "tesla", 499, false, 3),
+            ("AT&T", "att", 85, false, 6),
+            ("Spotify", "spotify", 11.99, false, 8),
+            ("Dropbox", "dropbox", 12.98, false, 12),
         ]
-        for (name, companyID, group, amount, estimate, offset) in bills {
+        for (name, companyID, amount, estimate, offset) in bills {
             let next = today.adding(.day, offset)
             let bill = Bill(name: name, amount: amount, isEstimate: estimate, frequency: .monthly,
                             anchorDate: next.adding(.month, -5), companyID: companyID)
             context.insert(bill)
-            bill.category = category(group)
+            bill.category = category("Bills")
             for occurrence in bill.unpaidOccurrences(through: today.adding(.day, -1)) {
                 let payment = Txn(title: name, amount: amount, date: occurrence.dueDate, billDueDate: occurrence.dueDate)
                 context.insert(payment)

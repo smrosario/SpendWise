@@ -20,6 +20,10 @@ final class SpendCategory {
         self.colorHex = colorHex
         self.sortOrder = sortOrder
     }
+
+    /// Fixed, so the Bills category is still recognized after it is renamed or restored from a backup.
+    static let billsID = UUID(uuidString: "B1115000-0000-4000-8000-000000000001")!
+    var isBills: Bool { id == Self.billsID }
 }
 
 @Model
@@ -99,13 +103,13 @@ final class Bill {
     }
 }
 
-/// A budget amount that applies from `month` until a later line replaces it.
+/// A monthly amount that applies from `month` until a later line replaces it.
 @Model
 final class BudgetLine {
     var id: UUID = UUID()
     var month: Date = Date.now
     var amount: Decimal = Decimal.zero
-    /// True for the expected-income line, which has no category.
+    /// True for monthly income. Other lines are category limits from earlier versions, kept so old data and backups still load.
     var isIncome: Bool = false
     var category: SpendCategory?
 

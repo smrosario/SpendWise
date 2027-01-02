@@ -18,7 +18,8 @@ struct SpendWiseApp: App {
             }
             #endif
             let container = try ModelContainer(for: schema, configurations: ModelConfiguration(cloudKitDatabase: .none))
-            try Seed.defaultsIfEmpty(container.mainContext)
+            try Seed.prepareCategories(container.mainContext)
+            try container.mainContext.save()
             return container
         }
     }
