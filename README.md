@@ -3,12 +3,13 @@
 A private spending tracker and bill reminder for iPhone. Built with SwiftUI and SwiftData, with no third-party code.
 
 - **Budget:** monthly income, and how much of it each spend category has used.
+- **Apple Pay taps (optional):** log in-person Wallet taps into Unclassified with a Shortcuts automation — no bank login.
 - **Spending:** income and spending by week, month, quarter or year, with a category breakdown.
 - **Recurring:** upcoming bills on a calendar, with reminders before and on the due date.
 
 ## Privacy
 
-SpendWise has no account, server, analytics or bank connection, and contains no networking code. You enter transactions yourself.
+SpendWise has no account, server, analytics or bank connection, and contains no networking code. You enter transactions yourself, or log Apple Pay taps with an on-device Shortcuts automation.
 
 - Data is stored in the app on your iPhone. If you use iCloud or computer backups, it is included in those like any other app's data.
 - **Settings > Require Face ID** locks the app.

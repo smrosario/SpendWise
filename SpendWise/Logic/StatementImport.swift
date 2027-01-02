@@ -78,6 +78,9 @@ enum StatementImport {
     @discardableResult
     static func importEntries(_ entries: [StatementEntry], into context: ModelContext) throws -> StatementImportResult {
         let existing = try context.fetch(FetchDescriptor<Txn>())
+        // Purchases already in the app can each match only one statement entry, so a second
+        // identical charge on the statement is still imported as its own purchase.
+        var pool = existing
         var seenIDs = Set(existing.compactMap(\.importID))
         var result = StatementImportResult()
 
@@ -86,11 +89,22 @@ enum StatementImport {
                 result.skippedTransfers += 1
                 continue
             }
-            if seenIDs.contains(entry.importID) || isDuplicate(entry, in: existing) {
+            if seenIDs.contains(entry.importID) {
                 result.skippedDuplicates += 1
                 continue
             }
-            if !entry.isIncome && matchesPaidBill(entry, in: existing) {
+            if let match = walletMatch(entry, in: pool) {
+                pool.removeAll { $0 === match }
+                result.skippedDuplicates += 1
+                continue
+            }
+            if let match = duplicateMatch(entry, in: pool) {
+                pool.removeAll { $0 === match }
+                result.skippedDuplicates += 1
+                continue
+            }
+            if !entry.isIncome, let match = paidBillMatch(entry, in: pool) {
+                pool.removeAll { $0 === match }
                 result.skippedPaidBills += 1
                 continue
             }
@@ -372,21 +386,38 @@ enum StatementImport {
         return false
     }
 
-    private static func isDuplicate(_ entry: StatementEntry, in existing: [Txn]) -> Bool {
+    private static func duplicateMatch(_ entry: StatementEntry, in existing: [Txn]) -> Txn? {
         let target = normalize(entry.title)
-        return existing.contains { txn in
+        return existing.first { txn in
             guard txn.isIncome == entry.isIncome, txn.amount == entry.amount else { return false }
             return abs(txn.date.days(since: entry.date)) <= 1 && normalize(txn.title) == target
         }
     }
 
-    private static func matchesPaidBill(_ entry: StatementEntry, in existing: [Txn]) -> Bool {
+    /// A purchase already logged from an Apple Pay tap. Statements post a day or two after the tap,
+    /// and bank titles often add store numbers, so allow a short lag and a contained merchant name.
+    private static func walletMatch(_ entry: StatementEntry, in existing: [Txn]) -> Txn? {
+        guard !entry.isIncome else { return nil }
+        let target = normalize(entry.title)
+        guard target.count >= 4 else { return nil }
+        return existing.first { txn in
+            guard txn.importID?.hasPrefix("wallet:") == true,
+                  !txn.isIncome, txn.amount == entry.amount
+            else { return false }
+            let lag = entry.date.days(since: txn.date)
+            guard lag >= -1, lag <= 4 else { return false }
+            let name = normalize(txn.title)
+            guard name.count >= 4 else { return false }
+            return target == name || target.contains(name) || name.contains(target)
+        }
+    }
+
+    private static func paidBillMatch(_ entry: StatementEntry, in existing: [Txn]) -> Txn? {
         let entryWords = words(entry.title)
-        return existing.contains { txn in
+        return existing.first { txn in
             guard txn.isBillPayment, txn.amount == entry.amount else { return false }
             guard abs(txn.date.days(since: entry.date)) <= 5 else { return false }
-            let billWords = words(txn.title)
-            return !entryWords.isDisjoint(with: billWords)
+            return !entryWords.isDisjoint(with: words(txn.title))
         }
     }
 

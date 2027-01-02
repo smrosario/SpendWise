@@ -276,6 +276,65 @@ struct SpendWiseTests {
         let splitOutcome = try StatementImport.importEntries(splitEntries, into: context)
         #expect(splitOutcome.importedExpenses == 1)
     }
+
+    @Test func walletTapLogsExpenseIntoUnclassified() throws {
+        let outcome = WalletCapture.record(amount: 12.34, merchant: "Blue Bottle Coffee", card: "DCU Visa", date: day(2027, 1, 2), in: context)
+        if case .logged(let merchant, let amount) = outcome {
+            #expect(merchant == "Blue Bottle Coffee")
+            #expect(amount == Decimal(string: "12.34"))
+        } else {
+            Issue.record("expected logged, got \(outcome.message)")
+        }
+
+        let txns = try context.fetch(FetchDescriptor<Txn>())
+        #expect(txns.count == 1)
+        let txn = try #require(txns.first)
+        #expect(txn.title == "Blue Bottle Coffee")
+        #expect(txn.amount == Decimal(string: "12.34"))
+        #expect(txn.category == nil && !txn.isIncome)
+        #expect(txn.note.contains("DCU Visa"))
+        #expect(txn.importID?.hasPrefix("wallet:") == true)
+    }
+
+    @Test func walletTapIgnoresDoubleFireWithinTenMinutesButAllowsLaterRepeat() throws {
+        let at = day(2027, 1, 2)
+        WalletCapture.record(amount: 5.50, merchant: "Blue Bottle", card: nil, date: at, in: context)
+        let again = WalletCapture.record(amount: 5.50, merchant: "BLUE BOTTLE", card: nil, date: at.addingTimeInterval(300), in: context)
+        if case .duplicate = again {} else { Issue.record("expected duplicate, got \(again.message)") }
+        #expect(try context.fetchCount(FetchDescriptor<Txn>()) == 1)
+
+        let later = WalletCapture.record(amount: 5.50, merchant: "Blue Bottle", card: nil, date: at.addingTimeInterval(660), in: context)
+        if case .logged = later {} else { Issue.record("expected logged, got \(later.message)") }
+        #expect(try context.fetchCount(FetchDescriptor<Txn>()) == 2)
+    }
+
+    @Test func walletTapRejectsInvalidAmountsAndFallsBackOnEmptyMerchant() throws {
+        for bad in [0.0, -3.25, Double.nan, Double.infinity] {
+            let outcome = WalletCapture.record(amount: bad, merchant: "Cafe", card: nil, date: day(2027, 1, 2), in: context)
+            if case .invalid = outcome {} else { Issue.record("expected invalid for \(bad), got \(outcome.message)") }
+        }
+        #expect(try context.fetchCount(FetchDescriptor<Txn>()) == 0)
+
+        let outcome = WalletCapture.record(amount: 1, merchant: "  ", card: nil, date: day(2027, 1, 2), in: context)
+        if case .logged(let merchant, _) = outcome {
+            #expect(merchant == "Apple Pay purchase")
+        } else {
+            Issue.record("expected logged fallback merchant, got \(outcome.message)")
+        }
+    }
+
+    @Test func statementImportSkipsWalletCapturedPurchaseOnce() throws {
+        WalletCapture.record(amount: 84.50, merchant: "Trader Joe's", card: "DCU Visa", date: day(2027, 1, 2), in: context)
+        let amount = Decimal(string: "84.50")!
+        // The statement posts two days after the tap, with a store number added to the title.
+        let entries = [
+            StatementEntry(date: day(2027, 1, 4), title: "TRADER JOES #123", amount: amount, isIncome: false, isTransfer: false, importID: "ofx:POST1"),
+            StatementEntry(date: day(2027, 1, 4), title: "TRADER JOES #123", amount: amount, isIncome: false, isTransfer: false, importID: "ofx:POST2"),
+        ]
+        let outcome = try StatementImport.importEntries(entries, into: context)
+        #expect(outcome.skippedDuplicates == 1 && outcome.importedExpenses == 1)
+        #expect(try context.fetchCount(FetchDescriptor<Txn>()) == 2)
+    }
 }
 
 private extension [Backup.Transaction] {

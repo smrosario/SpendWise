@@ -2,27 +2,31 @@ import SwiftData
 import SwiftUI
 import UserNotifications
 
+/// The one SwiftData store, shared by the app and the Shortcuts intent so a Wallet tap can be logged in the background.
+enum SpendWiseStore {
+    static let schema = Schema([SpendCategory.self, Txn.self, Bill.self, BudgetLine.self])
+    static let result: Result<ModelContainer, Error> = Result { try makeContainer() }
+
+    static func makeContainer() throws -> ModelContainer {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-demoData") {
+            let container = try ModelContainer(for: schema, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+            try Seed.demo(ModelContext(container))
+            return container
+        }
+        #endif
+        let container = try ModelContainer(for: schema, configurations: ModelConfiguration(cloudKitDatabase: .none))
+        let context = ModelContext(container)
+        try Seed.prepareCategories(context)
+        try context.save()
+        return container
+    }
+}
+
 @main
 struct SpendWiseApp: App {
     @UIApplicationDelegateAdaptor private var delegate: AppDelegate
-    private let store: Result<ModelContainer, Error>
-
-    init() {
-        store = Result {
-            let schema = Schema([SpendCategory.self, Txn.self, Bill.self, BudgetLine.self])
-            #if DEBUG
-            if ProcessInfo.processInfo.arguments.contains("-demoData") {
-                let container = try ModelContainer(for: schema, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
-                try Seed.demo(container.mainContext)
-                return container
-            }
-            #endif
-            let container = try ModelContainer(for: schema, configurations: ModelConfiguration(cloudKitDatabase: .none))
-            try Seed.prepareCategories(container.mainContext)
-            try container.mainContext.save()
-            return container
-        }
-    }
+    private let store = SpendWiseStore.result
 
     var body: some Scene {
         WindowGroup {

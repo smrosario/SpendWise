@@ -45,6 +45,15 @@ struct SettingsView: View {
                         .onChange(of: showAmounts) { Reminders.sync(context) }
                 }
                 Section {
+                    NavigationLink { WalletAutomationView() } label: {
+                        Label("Log Apple Pay Taps (Shortcuts)", systemImage: "wallet.pass")
+                    }
+                } header: {
+                    Text("Apple Pay")
+                } footer: {
+                    Text("Automatically log in-person Apple Pay taps with your DCU card into Unclassified. Works on-device through Shortcuts — no bank login.")
+                }
+                Section {
                     Toggle("Require Face ID", isOn: lockBinding)
                 } header: {
                     Text("Privacy")
