@@ -121,14 +121,14 @@ struct SpendWiseTests {
         try Seed.prepareCategories(context)
         try context.save()
         let after = try context.fetch(FetchDescriptor<SpendCategory>(sortBy: [SortDescriptor(\.sortOrder)]))
-        #expect(after.map(\.name) == ["Bills", "Groceries", "Home", "Entertainment", "Restaurants", "Transport", "Pets"])
+        #expect(after.map(\.name) == ["Bills", "Groceries", "Home", "Entertainment", "Restaurants", "Misc.", "Transport", "Pets"])
         #expect(after[4] === dining && dining.colorHex == "E5533D" && dining.transactions.count == 1)
         #expect(power.category?.isBills == true)
-        #expect(Set(after.prefix(6).map(\.colorHex)).count == 6 && transport.colorHex != "5F8FD9")
+        #expect(Set(after.prefix(7).map(\.colorHex)).count == 7 && transport.colorHex != "5F8FD9")
         #expect(transport.transactions.count == 1 && after.contains { $0 === custom })
 
         try Seed.prepareCategories(context)
-        #expect(try context.fetchCount(FetchDescriptor<SpendCategory>()) == 7)
+        #expect(try context.fetchCount(FetchDescriptor<SpendCategory>()) == 8)
     }
 
     @Test func paymentsStillCountAsBillsAfterTheBillIsDeleted() throws {

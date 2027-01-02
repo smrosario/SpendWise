@@ -204,7 +204,7 @@ private struct CategoriesView: View {
     }
 }
 
-private struct CategoryEditor: View {
+struct CategoryEditor: View {
     let existing: SpendCategory?
     let nextOrder: Int
     @Environment(\.modelContext) private var context
@@ -221,9 +221,22 @@ private struct CategoryEditor: View {
         "phone.fill", "graduationcap.fill", "figure.and.child.holdinghands", "wrench.and.screwdriver.fill", "shield.fill", "creditcard.fill",
         "banknote.fill", "ellipsis.circle.fill",
     ]
-    private static let colors = ["3F7FE0", "F2A93B", "8E5FD6", "E65FA8", "E5533D", "35B5D9", "9A6B45", "2F4B8F", "B8326B", "5B6270"]
+    private static let colors = ["3F7FE0", "F2A93B", "8E5FD6", "E65FA8", "E5533D", "2CA6B8", "9A6B45", "2F4B8F", "B8326B", "5B6270"]
 
     private var trimmed: String { name.trimmingCharacters(in: .whitespaces) }
+
+    private var customColor: Binding<Color> {
+        Binding(
+            get: { Color(hex: colorHex) },
+            set: { newColor in
+                let ui = UIColor(newColor)
+                var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+                if ui.getRed(&r, green: &g, blue: &b, alpha: &a) {
+                    colorHex = String(format: "%02X%02X%02X", Int(round(r * 255)), Int(round(g * 255)), Int(round(b * 255)))
+                }
+            }
+        )
+    }
 
     var body: some View {
         NavigationStack {
@@ -242,6 +255,7 @@ private struct CategoryEditor: View {
                         }
                     }
                     .buttonStyle(.plain)
+                    ColorPicker("Custom color", selection: customColor, supportsOpacity: false)
                 }
                 Section("Icon") {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 44))], spacing: 8) {

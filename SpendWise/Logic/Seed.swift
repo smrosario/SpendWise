@@ -9,6 +9,7 @@ enum Seed {
         ("Home", "house.fill", "8E5FD6"),
         ("Entertainment", "popcorn.fill", "E65FA8"),
         ("Restaurants", "fork.knife", "E5533D"),
+        ("Misc.", "ellipsis.circle.fill", "2CA6B8"),
     ]
 
     /// Defaults from before the Bills category existed.
@@ -22,11 +23,20 @@ enum Seed {
         "Transport": "2AA7B8", "Shopping": "9A6A45", "Health": "8C2F45", "Utilities": "C7BE2E", "Subscriptions": "2F3E75",
     ]
 
-    /// Creates the default categories, or upgrades older data to them. Does nothing once the Bills category exists.
+    /// Creates the default categories, or upgrades older data to them.
     /// Older categories that are still in use are kept. The caller saves.
     static func prepareCategories(_ context: ModelContext) throws {
         let existing = try context.fetch(FetchDescriptor<SpendCategory>(sortBy: [SortDescriptor(\.sortOrder)]))
-        guard !existing.contains(where: \.isBills) else { return }
+        if existing.contains(where: \.isBills) {
+            if !UserDefaults.standard.bool(forKey: "seededMiscCategory"),
+               !existing.contains(where: { $0.name == "Misc." || $0.name == "Misc" }),
+               let misc = categories.last {
+                let nextOrder = (existing.map(\.sortOrder).max() ?? -1) + 1
+                context.insert(SpendCategory(name: misc.name, symbol: misc.symbol, colorHex: misc.color, sortOrder: nextOrder))
+                UserDefaults.standard.set(true, forKey: "seededMiscCategory")
+            }
+            return
+        }
 
         if let dining = existing.first(where: { $0.name == "Dining" }), !existing.contains(where: { $0.name == "Restaurants" }) {
             dining.name = "Restaurants"

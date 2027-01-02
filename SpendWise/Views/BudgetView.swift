@@ -13,6 +13,8 @@ struct BudgetView: View {
     @State private var showingUnclassified = false
     @State private var importingStatement = false
     @State private var importMessage: String?
+    @State private var addingCategory = false
+    @State private var editingCategory: SpendCategory?
     @State private var editor: TxnEditor.Mode?
 
     private var month: Date { today.monthStart.adding(.month, monthOffset) }
@@ -34,19 +36,34 @@ struct BudgetView: View {
                 .buttonStyle(.plain)
                 .accessibilityHint("Changes your monthly income")
 
-            SectionLabel(text: "Spend categories")
+            HStack {
+                SectionLabel(text: "Spend categories")
+                Spacer()
+                Button { addingCategory = true } label: {
+                    Label("Add Category", systemImage: "plus")
+                        .font(.footnote.weight(.semibold))
+                }
+                .accessibilityLabel("Add category")
+            }
             ForEach(Array(stride(from: 0, to: summary.categories.count, by: 2)), id: \.self) { index in
                 HStack(spacing: 14) {
                     ForEach(summary.categories[index..<min(index + 2, summary.categories.count)]) { item in
                         Button { open(item) } label: { CategoryBox(item: item, summary: summary) }
                             .buttonStyle(.plain)
                             .accessibilityHint(hint(for: item))
+                            .contextMenu {
+                                if let category = item.category {
+                                    Button("Edit Category", systemImage: "pencil") { editingCategory = category }
+                                }
+                            }
                     }
                 }
             }
         }
         .sheet(isPresented: $editingIncome) { IncomeEditor(month: month) }
         .sheet(isPresented: $showingUnclassified) { UnclassifiedView(month: month) }
+        .sheet(isPresented: $addingCategory) { CategoryEditor(existing: nil, nextOrder: (categories.map(\.sortOrder).max() ?? -1) + 1) }
+        .sheet(item: $editingCategory) { CategoryEditor(existing: $0, nextOrder: 0) }
         .sheet(item: $editor) { TxnEditor(mode: $0) }
         .alert(importMessage ?? "", isPresented: Binding(get: { importMessage != nil }, set: { if !$0 { importMessage = nil } })) {
             Button("OK") {}
