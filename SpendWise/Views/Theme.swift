@@ -6,8 +6,16 @@ extension Color {
         self.init(.sRGB, red: Double(value >> 16 & 255) / 255, green: Double(value >> 8 & 255) / 255, blue: Double(value & 255) / 255)
     }
 
-    static let canvas = Color(.systemGroupedBackground)
-    static let card = Color(.secondarySystemGroupedBackground)
+    private static func adaptive(light: UIColor, dark: String) -> Color {
+        let dark = UIColor(Color(hex: dark))
+        return Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? dark : light })
+    }
+
+    /// Dark mode uses warm near-blacks, to match the black and gold headers.
+    static let canvas = adaptive(light: .systemGroupedBackground, dark: "0C0B0A")
+    static let card = adaptive(light: .secondarySystemGroupedBackground, dark: "1E1B17")
+    /// Text on the accent color, which is dark gold in light mode and bright gold in dark mode.
+    static let onAccent = adaptive(light: .white, dark: "000000")
     static let track = Color(.systemFill)
     static let gold = Color(hex: "F2C14E")
     /// Income not yet spent.
@@ -25,12 +33,12 @@ struct BrandGradient: View {
 
 /// Screen layout with a fixed header. With `gradientDepth`, the gradient continues behind the top of the scrolling content.
 struct Screen<Trailing: View, Header: View, Content: View>: View {
+    @Environment(\.colorScheme) private var colorScheme
     let title: String
     var gradientDepth: CGFloat?
     @ViewBuilder var trailing: Trailing
     @ViewBuilder var header: Header
     @ViewBuilder var content: Content
-    @State private var showSettings = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -38,8 +46,6 @@ struct Screen<Trailing: View, Header: View, Content: View>: View {
                 ZStack {
                     Text(title).font(.headline).accessibilityAddTraits(.isHeader)
                     HStack {
-                        Button("Settings", systemImage: "gearshape") { showSettings = true }
-                            .frame(minWidth: 44, minHeight: 44)
                         Spacer()
                         trailing.frame(minWidth: 44, minHeight: 44)
                     }
@@ -67,13 +73,22 @@ struct Screen<Trailing: View, Header: View, Content: View>: View {
                     .frame(maxWidth: .infinity)
                     .background(alignment: .top) {
                         if let gradientDepth {
-                            BrandGradient().frame(height: gradientDepth + 1000).offset(y: -1000)
+                            BrandGradient()
+                                .mask {
+                                    // In light mode the edge sits behind a card. On the near-black canvas it would show as a hard line.
+                                    VStack(spacing: 0) {
+                                        Color.black
+                                        LinearGradient(colors: [.black, colorScheme == .dark ? .clear : .black], startPoint: .top, endPoint: .bottom)
+                                            .frame(height: gradientDepth)
+                                    }
+                                }
+                                .frame(height: gradientDepth + 1000)
+                                .offset(y: -1000)
                         }
                     }
             }
         }
         .background(Color.canvas)
-        .sheet(isPresented: $showSettings) { SettingsView() }
     }
 }
 

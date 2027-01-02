@@ -28,7 +28,7 @@ struct RecurringView: View {
                 } description: {
                     Text("Add rent, utilities and subscriptions to get a reminder before each one is due.")
                 } actions: {
-                    Button("Add Bill") { editor = .new }.buttonStyle(.borderedProminent)
+                    Button("Add Bill") { editor = .new }.buttonStyle(.borderedProminent).foregroundStyle(Color.onAccent)
                 }
                 .card()
             } else if showAll {

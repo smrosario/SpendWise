@@ -3,7 +3,8 @@ import SwiftUI
 
 struct SettingsView: View {
     @Environment(\.modelContext) private var context
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
+    @AppStorage(SettingsKey.appearance) private var appearance = Appearance.system
     @AppStorage(SettingsKey.reminderMinutes) private var reminderMinutes = SettingsKey.defaultReminderMinutes
     @AppStorage(SettingsKey.showAmounts) private var showAmounts = true
     @AppStorage(SettingsKey.appLock) private var lockEnabled = false
@@ -25,6 +26,14 @@ struct SettingsView: View {
         }
     }
 
+    private var isDark: Binding<Bool> {
+        Binding { appearance == .system ? colorScheme == .dark : appearance == .dark } set: { appearance = $0 ? .dark : .light }
+    }
+
+    private var matchesSystem: Binding<Bool> {
+        Binding { appearance == .system } set: { appearance = $0 ? .system : colorScheme == .dark ? .dark : .light }
+    }
+
     private var lockBinding: Binding<Bool> {
         Binding { lockEnabled } set: { newValue in
             Task {
@@ -35,7 +44,11 @@ struct SettingsView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            Form { Group {
+                Section("Appearance") {
+                    Toggle("Dark mode", isOn: isDark)
+                    Toggle("Match iPhone setting", isOn: matchesSystem)
+                }
                 Section("Budget") {
                     NavigationLink("Categories") { CategoriesView() }
                 }
@@ -62,23 +75,24 @@ struct SettingsView: View {
                 }
                 Section {
                     Button("Import DCU Statement (CSV / QFX)") { importingStatement = true }
+                        .fileImporter(isPresented: $importingStatement, allowedContentTypes: StatementImport.allowedTypes) { importStatement($0) }
                     Button("Export Backup") { export() }
                     Button("Restore from Backup") { importing = true }
+                        .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { readBackup($0) }
                     Button("Erase All Data", role: .destructive) { confirmErase = true }
                 } header: {
                     Text("Your data")
                 } footer: {
                     Text("Deleting the app deletes your data, so export a backup first. The backup file isn't encrypted.")
                 }
-            }
+            }.listRowBackground(Color.card) }
+            .scrollContentBackground(.hidden)
+            .background(Color.canvas)
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             .fileExporter(isPresented: $exporting, document: exportFile, contentType: .json, defaultFilename: backupName) { result in
                 if case .failure(let error) = result { message = error.localizedDescription }
             }
-            .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { readBackup($0) }
-            .fileImporter(isPresented: $importingStatement, allowedContentTypes: StatementImport.allowedTypes) { importStatement($0) }
             .alert("Replace all data?", isPresented: Binding(get: { pendingRestore != nil }, set: { if !$0 { pendingRestore = nil } }), presenting: pendingRestore) { backup in
                 Button("Replace", role: .destructive) { restore(backup) }
                 Button("Cancel", role: .cancel) {}
@@ -184,7 +198,10 @@ private struct CategoriesView: View {
                 for (index, category) in ordered.enumerated() { category.sortOrder = index }
                 context.commit()
             }
+            .listRowBackground(Color.card)
         }
+        .scrollContentBackground(.hidden)
+        .background(Color.canvas)
         .navigationTitle("Categories")
         .toolbar {
             EditButton()
@@ -242,6 +259,7 @@ struct CategoryEditor: View {
         NavigationStack {
             Form {
                 TextField("Name", text: $name)
+                    .accessibilityLabel("Name")
                 Section("Color") {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 44))], spacing: 8) {
                         ForEach(Array(Self.colors.enumerated()), id: \.element) { index, hex in

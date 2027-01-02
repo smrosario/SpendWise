@@ -6,6 +6,7 @@ A private spending tracker and bill reminder for iPhone. Built with SwiftUI and 
 - **Apple Pay taps (optional):** log in-person Wallet taps into Unclassified with a Shortcuts automation — no bank login.
 - **Spending:** income and spending by week, month, quarter or year, with a category breakdown.
 - **Recurring:** upcoming bills on a calendar, with reminders before and on the due date.
+- **Settings:** dark mode, categories, reminders, Face ID lock, statement import and backups.
 
 ## Privacy
 

@@ -4,7 +4,7 @@ import SwiftUI
 @Observable
 final class Navigation {
     static let shared = Navigation()
-    enum Tab: Hashable { case budget, spending, recurring }
+    enum Tab: Hashable { case budget, spending, recurring, settings }
     var tab = Tab.budget
     var saveError: String?
 }
@@ -29,6 +29,8 @@ struct RootView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage(SettingsKey.appLock) private var lockEnabled = false
+    @AppStorage(SettingsKey.appearance) private var appearance = Appearance.system
+    @State private var scene: UIWindowScene?
     @State private var navigation = Navigation.shared
     @State private var lock = AppLock()
     @State private var today = Date.now.calendarDay
@@ -38,8 +40,14 @@ struct RootView: View {
             Tab("Budget", systemImage: "chart.pie.fill", value: .budget) { BudgetView(today: today) }
             Tab("Spending", systemImage: "chart.bar.fill", value: .spending) { SpendingView(today: today) }
             Tab("Recurring", systemImage: "calendar", value: .recurring) { RecurringView(today: today) }
+            Tab("Settings", systemImage: "gearshape.fill", value: .settings) { SettingsView() }
         }
-        .background(WindowReader { lock.attach(to: $0) })
+        .background(WindowReader {
+            lock.attach(to: $0)
+            appearance.apply(to: $0)
+            scene = $0
+        })
+        .onChange(of: appearance) { appearance.apply(to: scene) }
         .alert("Couldn't save", isPresented: Binding(get: { navigation.saveError != nil }, set: { if !$0 { navigation.saveError = nil } })) {
             Button("OK") {}
         } message: {

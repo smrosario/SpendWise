@@ -279,7 +279,7 @@ private struct CompanyPickerView: View {
                         HStack(spacing: 12) {
                             Image(systemName: "square.grid.2x2.fill")
                                 .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(Color.onAccent)
                                 .frame(width: 34, height: 34)
                                 .background(Color.accentColor, in: .circle)
                             VStack(alignment: .leading, spacing: 2) {

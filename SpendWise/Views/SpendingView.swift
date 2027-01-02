@@ -177,7 +177,7 @@ struct SpendingView: View {
         } description: {
             Text("Transactions you add for this period show up here.")
         } actions: {
-            Button("Add Transaction") { editor = .new }.buttonStyle(.borderedProminent)
+            Button("Add Transaction") { editor = .new }.buttonStyle(.borderedProminent).foregroundStyle(Color.onAccent)
         }
     }
 }

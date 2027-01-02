@@ -5,6 +5,7 @@ struct UnclassifiedView: View {
     let month: Date
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
     @Query(sort: \SpendCategory.sortOrder) private var categories: [SpendCategory]
     @Query(sort: [SortDescriptor(\Txn.date, order: .reverse), SortDescriptor(\Txn.title)]) private var txns: [Txn]
     @State private var editing: Txn?
@@ -45,7 +46,7 @@ struct UnclassifiedView: View {
                                     ScrollView(.horizontal, showsIndicators: false) {
                                         HStack(spacing: 8) {
                                             ForEach(categories) { category in
-                                                let tint = Color(hex: category.colorHex)
+                                                let tint = Color(hex: category.colorHex).mix(with: colorScheme == .dark ? .white : .black, by: 0.35)
                                                 Button { assign(txn, to: category) } label: {
                                                     Label(category.name, systemImage: category.symbol)
                                                         .font(.caption.weight(.semibold))

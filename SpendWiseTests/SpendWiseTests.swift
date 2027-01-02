@@ -108,6 +108,17 @@ struct SpendWiseTests {
         #expect(IncomeBar.widths(spent: [4999, 1], income: 5000, total: 300).reduce(0, +) <= 300.001)
     }
 
+    @Test func miscIsAddedOnceAndStaysDeleted() throws {
+        let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
+        _ = addCategory("Bills", id: SpendCategory.billsID)
+        func misc() throws -> SpendCategory? { try context.fetch(FetchDescriptor<SpendCategory>()).first { $0.name == "Misc." } }
+        try Seed.prepareCategories(context, defaults: defaults)
+        context.delete(try #require(try misc()))
+        try context.save()
+        try Seed.prepareCategories(context, defaults: defaults)
+        #expect(try misc() == nil)
+    }
+
     @Test func olderCategoriesUpgradeWithoutLosingSpending() throws {
         let dining = addCategory("Dining", color: "E39A5B"), transport = addCategory("Transport", color: "5F8FD9", order: 1), custom = addCategory("Pets", order: 2)
         let utilities = addCategory("Utilities")

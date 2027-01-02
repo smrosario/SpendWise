@@ -25,15 +25,17 @@ enum Seed {
 
     /// Creates the default categories, or upgrades older data to them.
     /// Older categories that are still in use are kept. The caller saves.
-    static func prepareCategories(_ context: ModelContext) throws {
+    static func prepareCategories(_ context: ModelContext, defaults: UserDefaults = .standard) throws {
+        // Misc. is added to older data only once, so deleting it is permanent.
+        let addedMisc = defaults.bool(forKey: "seededMiscCategory")
+        defer { defaults.set(true, forKey: "seededMiscCategory") }
         let existing = try context.fetch(FetchDescriptor<SpendCategory>(sortBy: [SortDescriptor(\.sortOrder)]))
         if existing.contains(where: \.isBills) {
-            if !UserDefaults.standard.bool(forKey: "seededMiscCategory"),
+            if !addedMisc,
                !existing.contains(where: { $0.name == "Misc." || $0.name == "Misc" }),
                let misc = categories.last {
                 let nextOrder = (existing.map(\.sortOrder).max() ?? -1) + 1
                 context.insert(SpendCategory(name: misc.name, symbol: misc.symbol, colorHex: misc.color, sortOrder: nextOrder))
-                UserDefaults.standard.set(true, forKey: "seededMiscCategory")
             }
             return
         }

@@ -14,13 +14,13 @@ struct WalletAutomationView: View {
     ]
 
     var body: some View {
-        List {
+        List { Group {
             Section {
                 ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
                     HStack(alignment: .top, spacing: 12) {
                         Text("\(index + 1)")
                             .font(.subheadline.weight(.bold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(Color.onAccent)
                             .frame(width: 26, height: 26)
                             .background(Color.accentColor, in: .circle)
                             .accessibilityHidden(true)
@@ -49,7 +49,9 @@ struct WalletAutomationView: View {
             } footer: {
                 Text("Import a DCU statement (CSV/QFX) for those. SpendWise skips purchases it already logged from a tap, so nothing is counted twice.")
             }
-        }
+        }.listRowBackground(Color.card) }
+        .scrollContentBackground(.hidden)
+        .background(Color.canvas)
         .navigationTitle("Apple Pay Taps")
     }
 }

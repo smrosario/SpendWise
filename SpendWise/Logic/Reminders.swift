@@ -3,6 +3,7 @@ import SwiftData
 import UserNotifications
 
 enum SettingsKey {
+    static let appearance = "appearance"
     static let reminderMinutes = "reminderMinutes"
     static let showAmounts = "showAmountsInReminders"
     static let appLock = "appLockEnabled"
