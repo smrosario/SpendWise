@@ -34,6 +34,7 @@ struct RootView: View {
     @State private var navigation = Navigation.shared
     @State private var lock = AppLock()
     @State private var today = Date.now.calendarDay
+    @State private var showingSplash = true
 
     var body: some View {
         TabView(selection: $navigation.tab) {
@@ -41,6 +42,18 @@ struct RootView: View {
             Tab("Spending", systemImage: "chart.bar.fill", value: .spending) { SpendingView(today: today) }
             Tab("Recurring", systemImage: "calendar", value: .recurring) { RecurringView(today: today) }
             Tab("Settings", systemImage: "gearshape.fill", value: .settings) { SettingsView() }
+        }
+        .overlay {
+            if showingSplash {
+                SplashView()
+                    .transition(.opacity)
+            }
+        }
+        .task {
+            try? await Task.sleep(for: .seconds(1.5))
+            withAnimation(.easeOut(duration: 0.35)) {
+                showingSplash = false
+            }
         }
         .background(WindowReader {
             lock.attach(to: $0)
