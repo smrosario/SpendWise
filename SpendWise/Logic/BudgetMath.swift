@@ -5,6 +5,7 @@ struct CategorySpend: Identifiable {
     /// Nil for spending that has no category.
     let category: SpendCategory?
     let spent: Decimal
+    let count: Int
     var id: String { category?.id.uuidString ?? "none" }
 }
 
@@ -28,9 +29,12 @@ struct MonthSummary {
             txn.category?.id ?? (txn.isBillPayment ? SpendCategory.billsID : nil)
         }
 
-        var result = allCategories.map { CategorySpend(category: $0, spent: byCategory[$0.id]?.total ?? 0) }
+        var result = allCategories.map {
+            let items = byCategory[$0.id] ?? []
+            return CategorySpend(category: $0, spent: items.total, count: items.count)
+        }
         if let uncategorized = byCategory[nil] {
-            result.append(CategorySpend(category: nil, spent: uncategorized.total))
+            result.append(CategorySpend(category: nil, spent: uncategorized.total, count: uncategorized.count))
         }
         categories = result
         income = lines.income(in: month)

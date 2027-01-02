@@ -3,12 +3,16 @@ import SwiftUI
 
 struct BudgetView: View {
     let today: Date
+    @Environment(\.modelContext) private var context
     @Query(sort: \SpendCategory.sortOrder) private var categories: [SpendCategory]
     @Query private var txns: [Txn]
     @Query private var bills: [Bill]
     @Query private var lines: [BudgetLine]
     @State private var monthOffset = 0
     @State private var editingIncome = false
+    @State private var showingUnclassified = false
+    @State private var importingStatement = false
+    @State private var importMessage: String?
     @State private var editor: TxnEditor.Mode?
 
     private var month: Date { today.monthStart.adding(.month, monthOffset) }
@@ -16,7 +20,13 @@ struct BudgetView: View {
     var body: some View {
         let summary = MonthSummary(month: month, categories: categories, txns: txns, bills: bills, lines: lines)
         Screen(title: "Budget") {
-            Button("Add transaction", systemImage: "plus.circle") { editor = .new }
+            HStack(spacing: 4) {
+                Button("Import statement", systemImage: "tray.and.arrow.down") { importingStatement = true }
+                    .frame(minWidth: 44, minHeight: 44)
+                    .fileImporter(isPresented: $importingStatement, allowedContentTypes: StatementImport.allowedTypes) { importFile($0) }
+                Button("Add transaction", systemImage: "plus.circle") { editor = .new }
+                    .frame(minWidth: 44, minHeight: 44)
+            }
         } header: {
             monthPicker
         } content: {
@@ -36,7 +46,25 @@ struct BudgetView: View {
             }
         }
         .sheet(isPresented: $editingIncome) { IncomeEditor(month: month) }
+        .sheet(isPresented: $showingUnclassified) { UnclassifiedView(month: month) }
         .sheet(item: $editor) { TxnEditor(mode: $0) }
+        .alert(importMessage ?? "", isPresented: Binding(get: { importMessage != nil }, set: { if !$0 { importMessage = nil } })) {
+            Button("OK") {}
+        }
+    }
+
+    private func importFile(_ result: Result<URL, Error>) {
+        do {
+            let url = try result.get()
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            let data = try Data(contentsOf: url)
+            let entries = try StatementImport.parse(data: data, filename: url.lastPathComponent)
+            let outcome = try StatementImport.importEntries(entries, into: context)
+            importMessage = outcome.summary
+        } catch {
+            importMessage = error.localizedDescription
+        }
     }
 
     private func open(_ item: CategorySpend) {
@@ -47,12 +75,12 @@ struct BudgetView: View {
                 editor = .newIn(category, date: monthOffset == 0 ? today : month)
             }
         } else {
-            Navigation.shared.tab = .spending
+            showingUnclassified = true
         }
     }
 
     private func hint(for item: CategorySpend) -> String {
-        guard let category = item.category else { return "Shows your transactions" }
+        guard let category = item.category else { return "Classify imported payments" }
         return category.isBills ? "Shows your bills" : "Adds spending to \(category.name)"
     }
 
@@ -129,6 +157,7 @@ private struct CategoryBox: View {
     let summary: MonthSummary
 
     private var detail: String {
+        if item.category == nil { return "\(item.count) to classify" }
         if item.category?.isBills == true, summary.billsUnpaid > 0 { return "\(summary.billsUnpaid.money) still due" }
         let share = NSDecimalNumber(decimal: item.spent / summary.income).doubleValue
         if share > 0, share < 0.01 { return "Under \(0.01.formatted(.percent)) of income" }
@@ -137,13 +166,13 @@ private struct CategoryBox: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Image(systemName: item.category?.symbol ?? "questionmark")
+            Image(systemName: item.category?.symbol ?? "tray.full.fill")
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(.white)
                 .frame(width: 38, height: 38)
                 .background(item.color, in: .circle)
                 .accessibilityHidden(true)
-            Text(item.category?.name ?? "Uncategorized").font(.subheadline.weight(.medium)).lineLimit(1).padding(.top, 4)
+            Text(item.category?.name ?? "Unclassified").font(.subheadline.weight(.medium)).lineLimit(1).padding(.top, 4)
             Text(item.spent.money).font(.title3.weight(.bold)).lineLimit(1).minimumScaleFactor(0.7)
             Text(detail).font(.footnote).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
         }

@@ -10,6 +10,7 @@ struct SettingsView: View {
     @State private var exportFile: BackupFile?
     @State private var exporting = false
     @State private var importing = false
+    @State private var importingStatement = false
     @State private var pendingRestore: Backup?
     @State private var confirmErase = false
     @State private var message: String?
@@ -51,6 +52,7 @@ struct SettingsView: View {
                     Text("Your data is stored only on this iPhone. SpendWise has no account and never connects to the internet.")
                 }
                 Section {
+                    Button("Import DCU Statement (CSV / QFX)") { importingStatement = true }
                     Button("Export Backup") { export() }
                     Button("Restore from Backup") { importing = true }
                     Button("Erase All Data", role: .destructive) { confirmErase = true }
@@ -67,6 +69,7 @@ struct SettingsView: View {
                 if case .failure(let error) = result { message = error.localizedDescription }
             }
             .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { readBackup($0) }
+            .fileImporter(isPresented: $importingStatement, allowedContentTypes: StatementImport.allowedTypes) { importStatement($0) }
             .alert("Replace all data?", isPresented: Binding(get: { pendingRestore != nil }, set: { if !$0 { pendingRestore = nil } }), presenting: pendingRestore) { backup in
                 Button("Replace", role: .destructive) { restore(backup) }
                 Button("Cancel", role: .cancel) {}
@@ -102,6 +105,19 @@ struct SettingsView: View {
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             pendingRestore = try Backup(data: Data(contentsOf: url))
+        } catch {
+            message = error.localizedDescription
+        }
+    }
+
+    private func importStatement(_ result: Result<URL, Error>) {
+        do {
+            let url = try result.get()
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            let entries = try StatementImport.parse(data: Data(contentsOf: url), filename: url.lastPathComponent)
+            let outcome = try StatementImport.importEntries(entries, into: context)
+            message = outcome.summary
         } catch {
             message = error.localizedDescription
         }

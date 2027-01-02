@@ -204,6 +204,78 @@ struct SpendWiseTests {
         #expect(quarter.contains(day(2027, 4, 1)) && quarter.contains(day(2027, 6, 30)))
         #expect(!quarter.contains(day(2027, 3, 31)) && !quarter.contains(day(2027, 7, 1)))
     }
+
+    @Test func qfxImportPlacesCardPurchasesInUnclassifiedAndSkipsDuplicatesAndTransfers() throws {
+        let bills = addCategory("Bills", id: SpendCategory.billsID)
+        let spotify = addBill("Spotify", due: day(2027, 1, 5))
+        spotify.amount = Decimal(string: "11.99")!
+        spotify.category = bills
+        let payment = Txn(title: "Spotify", amount: spotify.amount, date: day(2027, 1, 5), category: bills, bill: spotify, billDueDate: day(2027, 1, 5))
+        context.insert(payment)
+        try context.save()
+
+        let qfx = """
+        OFXHEADER:100
+        <OFX><CREDITCARDMSGSRSV1><CCSTMTTRNRS><CCSTMTRS><BANKTRANLIST>
+        <STMTTRN>
+        <TRNTYPE>DEBIT
+        <DTPOSTED>20270102120000[-5:EST]
+        <TRNAMT>-64.50
+        <FITID>DCU001
+        <NAME>TRADER JOE&apos;S #123
+        </STMTTRN>
+        <STMTTRN>
+        <TRNTYPE>DEBIT
+        <DTPOSTED>20270106120000[-5:EST]
+        <TRNAMT>-11.99
+        <FITID>DCU002
+        <NAME>SPOTIFY USA
+        </STMTTRN>
+        <STMTTRN>
+        <TRNTYPE>CREDIT
+        <DTPOSTED>20270107120000[-5:EST]
+        <TRNAMT>450.00
+        <FITID>DCU003
+        <NAME>ONLINE PAYMENT THANK YOU
+        </STMTTRN>
+        </BANKTRANLIST></CCSTMTRS></CCSTMTTRNRS></CREDITCARDMSGSRSV1></OFX>
+        """
+        let entries = try StatementImport.parse(data: Data(qfx.utf8), filename: "account_history.qfx")
+        let first = try StatementImport.importEntries(entries, into: context)
+        #expect(first.importedExpenses == 1)
+        #expect(first.skippedPaidBills == 1)
+        #expect(first.skippedTransfers == 1)
+
+        let txns = try context.fetch(FetchDescriptor<Txn>())
+        let imported = try #require(txns.first { $0.importID == "ofx:DCU001" })
+        #expect(imported.title == "TRADER JOE'S #123")
+        #expect(imported.amount == Decimal(string: "64.50"))
+        #expect(imported.category == nil && !imported.isIncome)
+
+        // Re-importing the same file skips everything as duplicate or transfer.
+        let second = try StatementImport.importEntries(entries, into: context)
+        #expect(second.totalImported == 0 && second.skippedDuplicates == 1 && second.skippedPaidBills == 1 && second.skippedTransfers == 1)
+    }
+
+    @Test func csvImportHandlesSignedAndSplitColumns() throws {
+        let csv = """
+        Date,Description,Amount
+        01/02/2027,"COSTCO WHSE #1042, MI",-142.30
+        01/03/2027,PAYROLL DIRECT DEPOSIT,2500.00
+        01/04/2027,TRANSFER TO SAVINGS,-200.00
+        """
+        let entries = try StatementImport.parse(data: Data(csv.utf8), filename: "dcu.csv")
+        let outcome = try StatementImport.importEntries(entries, into: context)
+        #expect(outcome.importedExpenses == 1 && outcome.importedIncome == 1 && outcome.skippedTransfers == 1)
+
+        let splitCSV = """
+        Date,Description,Debit,Credit
+        01/05/2027,BLUE BOTTLE COFFEE,$7.50,
+        """
+        let splitEntries = try StatementImport.parse(data: Data(splitCSV.utf8), filename: "split.csv")
+        let splitOutcome = try StatementImport.importEntries(splitEntries, into: context)
+        #expect(splitOutcome.importedExpenses == 1)
+    }
 }
 
 private extension [Backup.Transaction] {

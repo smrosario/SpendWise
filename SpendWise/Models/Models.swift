@@ -38,12 +38,15 @@ final class Txn {
     var bill: Bill?
     /// The occurrence this payment settles. It outlives `bill`, so payments still count as bills after the bill is deleted.
     var billDueDate: Date?
+    /// Stable ID from a bank statement import (OFX FITID or CSV fingerprint) used to skip duplicates on re-import.
+    var importID: String?
 
     var isBillPayment: Bool { billDueDate != nil }
 
     init(
         id: UUID = UUID(), title: String, amount: Decimal, date: Date, isIncome: Bool = false,
-        note: String = "", category: SpendCategory? = nil, bill: Bill? = nil, billDueDate: Date? = nil
+        note: String = "", category: SpendCategory? = nil, bill: Bill? = nil, billDueDate: Date? = nil,
+        importID: String? = nil
     ) {
         self.id = id
         self.title = title
@@ -54,6 +57,7 @@ final class Txn {
         self.category = category
         self.bill = bill
         self.billDueDate = billDueDate?.calendarDay
+        self.importID = importID
     }
 }
 

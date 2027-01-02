@@ -7,7 +7,7 @@ struct Backup: Codable {
     struct Category: Codable { var id: UUID; var name, symbol, colorHex: String; var sortOrder: Int }
     struct Transaction: Codable {
         var id: UUID; var title: String; var amount: Decimal; var date: Date; var isIncome: Bool
-        var note: String; var categoryID, billID: UUID?; var billDueDate: Date?
+        var note: String; var categoryID, billID: UUID?; var billDueDate: Date?; var importID: String?
     }
     struct RecurringBill: Codable {
         var id: UUID; var name: String; var amount: Decimal; var isEstimate: Bool; var frequency: String
@@ -39,7 +39,7 @@ struct Backup: Codable {
         }
         transactions = try context.fetch(FetchDescriptor<Txn>()).map {
             Transaction(id: $0.id, title: $0.title, amount: $0.amount, date: $0.date, isIncome: $0.isIncome, note: $0.note,
-                        categoryID: $0.category?.id, billID: $0.bill?.id, billDueDate: $0.billDueDate)
+                        categoryID: $0.category?.id, billID: $0.bill?.id, billDueDate: $0.billDueDate, importID: $0.importID)
         }
         bills = try context.fetch(FetchDescriptor<Bill>()).map {
             RecurringBill(id: $0.id, name: $0.name, amount: $0.amount, isEstimate: $0.isEstimate, frequency: $0.frequencyRaw,
@@ -90,7 +90,7 @@ struct Backup: Codable {
             }
             for item in transactions {
                 let txn = Txn(id: item.id, title: item.title, amount: item.amount, date: item.date, isIncome: item.isIncome,
-                              note: item.note, billDueDate: item.billDueDate)
+                              note: item.note, billDueDate: item.billDueDate, importID: item.importID)
                 context.insert(txn)
                 txn.category = item.categoryID.flatMap { categoryByID[$0] }
                 txn.bill = item.billID.flatMap { billByID[$0] }
